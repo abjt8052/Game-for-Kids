@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Daily Discovery",
+    "slug": "daily-discovery",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F8FAFC",
+    "primaryColor": "#3B82F6",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dailydiscovery.app"
+    },
+    "android": {
+      "package": "com.dailydiscovery.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
