@@ -42,3 +42,7 @@ yarn-error.*
 
 # Local env files (only .env.example is tracked)
 .env
+
+# Web build output
+dist-web/
+site/

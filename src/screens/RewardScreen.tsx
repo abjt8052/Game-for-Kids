@@ -13,6 +13,7 @@ import {
   emojiSize,
   fontFamily,
   fontSize,
+  layout,
   radius,
   shadow,
   spacing,
@@ -113,6 +114,9 @@ function Star({ index, earned }: { index: number; earned: boolean }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.lg,

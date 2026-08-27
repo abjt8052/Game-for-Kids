@@ -21,6 +21,7 @@ import {
   colors,
   fontFamily,
   fontSize,
+  layout,
   radius,
   shadow,
   spacing,
@@ -198,6 +199,9 @@ const styles = StyleSheet.create({
   },
   sheet: {
     marginTop: 'auto',
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
     maxHeight: '88%',
     backgroundColor: colors.background,
     borderTopLeftRadius: radius.lg,

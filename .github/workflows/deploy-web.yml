@@ -1,0 +1,62 @@
+# Publishes the game to GitHub Pages so it can be opened on a tablet from a
+# plain URL - no app store, no sign-in.
+#
+# One-time setup: Settings -> Pages -> Source: "GitHub Actions".
+# The site then lands at https://<owner>.github.io/<repo>/
+#
+# What gets deployed is the single-file build (`scripts/bundleWebArtifact.mjs`),
+# which inlines the JavaScript and the sound effects. That sidesteps the usual
+# project-site problem of absolute asset paths breaking under a /<repo>/ prefix:
+# there are no asset paths left to break.
+name: Deploy web build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never let two deploys race; the newest push wins.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # A build that fails its own checks has no business reaching a child.
+      - run: npm run typecheck
+      - run: npm test
+
+      - run: npm run build:web
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          CI: '1'
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

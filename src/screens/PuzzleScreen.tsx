@@ -11,6 +11,7 @@ import {
   colors,
   fontFamily,
   fontSize,
+  layout,
   radius,
   shadow,
   spacing,
@@ -31,7 +32,7 @@ type PuzzleScreenProps = {
  */
 /** Answer tiles always sit two to a row: four is the most a puzzle ever has. */
 const TILE_COLUMNS = 2;
-const MAX_TILE_SIZE = 180;
+const MAX_TILE_SIZE = layout.maxTile;
 const MIN_TILE_SIZE = touchTarget.min;
 const MAX_SEQUENCE_CARD = 84;
 
@@ -62,19 +63,22 @@ export function PuzzleScreen({ game, onAnswer, onQuit }: PuzzleScreenProps) {
   // Everything on this screen is sized from the real window, so a two-by-two
   // grid and the whole pattern strip stay visible on a small phone instead of
   // sliding off the bottom or the side.
+  // On a tablet the play area is a centred column rather than the whole screen.
+  const contentWidth = Math.min(width, layout.maxContentWidth);
   const sequenceCards = puzzle.type === 'sequence_logic' ? puzzle.sequence.length + 1 : 0;
   const cardSize =
     sequenceCards > 0
       ? Math.floor(
           Math.min(
             MAX_SEQUENCE_CARD,
-            (width - spacing.md * 2 - spacing.sm * (sequenceCards - 1)) / sequenceCards,
+            (contentWidth - spacing.md * 2 - spacing.sm * (sequenceCards - 1)) / sequenceCards,
           ),
         )
       : 0;
 
   const rows = Math.ceil(options.length / TILE_COLUMNS);
-  const widthBudget = (width - spacing.md * 2 - spacing.md * (TILE_COLUMNS - 1)) / TILE_COLUMNS;
+  const widthBudget =
+    (contentWidth - spacing.md * 2 - spacing.md * (TILE_COLUMNS - 1)) / TILE_COLUMNS;
   const reserved =
     HEADER_HEIGHT + PROMPT_HEIGHT + (cardSize > 0 ? cardSize + spacing.lg : 0) + spacing.xl;
   const heightBudget = (height - reserved - spacing.md * (rows - 1)) / rows;
@@ -156,6 +160,9 @@ export function PuzzleScreen({ game, onAnswer, onQuit }: PuzzleScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
     paddingHorizontal: spacing.md,
     gap: spacing.md,
   },

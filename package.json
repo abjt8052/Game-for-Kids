@@ -35,7 +35,10 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test",
-    "generate:assets": "node scripts/generateAssets.mjs"
+    "generate:assets": "node scripts/generateAssets.mjs",
+    "export:web": "expo export --platform web --output-dir dist-web",
+    "bundle:web": "node scripts/bundleWebArtifact.mjs dist-web site/index.html",
+    "build:web": "npm run export:web && npm run bundle:web && cp dist-web/favicon.ico site/favicon.ico"
   },
   "private": true,
   "engines": {

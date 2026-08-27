@@ -26,6 +26,38 @@ npm run typecheck
 npm run web        # the same app in a browser, handy for quick iteration
 ```
 
+## Play it in a browser
+
+The app runs on the web as well as on a phone, which is the quickest way to get
+it in front of a child on a tablet - no app store, no sign-in.
+
+**Hosted on GitHub Pages.** Turn it on once, in **Settings -> Pages -> Source:
+"GitHub Actions"**. Every push to `main` then builds and publishes the game to
+
+```
+https://abjt8052.github.io/Game-for-Kids/
+```
+
+Add that URL to the tablet's home screen and it opens full-screen, like an app.
+
+**As a single file.** `npm run build:web` produces `site/index.html`: one
+self-contained page with the JavaScript and both sound effects inlined, and no
+external requests at all. Drop it on any static host, email it, or open it
+straight off a USB stick.
+
+```bash
+npm run build:web     # -> site/index.html (~1.5MB, no other files needed)
+```
+
+Two things behave differently in a browser:
+
+- **The chime and the boop wait for a tap.** Browsers block audio and speech
+  until the page has been touched once, so the home screen's spoken greeting may
+  be silent on the very first load. Everything from the PLAY button onwards
+  speaks normally.
+- **Progress lives in that browser's storage.** Stars and the streak are per
+  browser and per device; clearing site data resets them.
+
 ## Screenshots
 
 | Home | A puzzle | A pattern |
@@ -93,7 +125,9 @@ src/
 
 server/contentServer.ts     the Content Engine (holds the API key)
 scripts/generateAssets.mjs  regenerates the sounds and the confetti animation
-tests/                      86 unit tests over the pure logic
+scripts/bundleWebArtifact.mjs  folds the web export into one self-contained file
+.github/workflows/          builds and publishes the web version to Pages
+tests/                      87 unit tests over the pure logic
 ```
 
 The split that matters: **`src/content/schema.ts`, `src/state/*` and
@@ -187,8 +221,10 @@ From the PRD, centralised in `src/theme/tokens.ts`:
 | Background | `#F8FAFC` |
 | Text | `#1E293B` |
 | Corner radius | `24`+ |
-| Minimum touch target | `80x80` (answer tiles are `148x148`) |
-| Answer emoji | `120px`, scaled down for counting icons |
+| Minimum touch target | `80x80` |
+| Answer tile | scales with the screen, `80` to `240` |
+| Answer emoji | ~55% of the tile, capped at `120px` |
+| Max content width | `560` - a tablet gets a centred column, not stranded tiles |
 
 Every tappable element is a `BouncyPressable`: it springs to `0.95` under a
 finger and back on release, via `react-native-reanimated`.

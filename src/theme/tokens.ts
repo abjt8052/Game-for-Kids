@@ -86,6 +86,16 @@ export const touchTarget = {
   tile: 148,
 } as const;
 
+/**
+ * Layout ceilings. A phone uses the full width; a tablet centres the play area
+ * in a column of this width instead of stranding small tiles in a sea of
+ * whitespace, and lets each tile grow to `maxTile`.
+ */
+export const layout = {
+  maxContentWidth: 560,
+  maxTile: 240,
+} as const;
+
 /** Spring config shared by every bouncy press, so the app has one "feel". */
 export const springs = {
   press: { damping: 15, stiffness: 400, mass: 0.6 },

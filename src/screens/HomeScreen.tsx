@@ -8,6 +8,7 @@ import {
   emojiSize,
   fontFamily,
   fontSize,
+  layout,
   radius,
   shadow,
   spacing,
@@ -101,6 +102,9 @@ function StreakBadge({ progress }: { progress: Progress }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
