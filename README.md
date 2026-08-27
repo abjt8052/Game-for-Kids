@@ -18,12 +18,12 @@ npm start          # then press i / a, or scan the QR code with Expo Go
 ```
 
 That is the whole setup. **The app is fully playable with no network, no API
-key and no server** - it ships with four hand-authored Knowledge Maps. The LLM
-Content Engine is an upgrade you switch on later (see below).
+key and no server** - it ships with a library of 73 hand-authored activities
+across 56 topics. The LLM Content Engine is an upgrade you switch on later.
 
 ```bash
 npm run check      # typecheck + the whole test suite
-npm test           # 111 unit tests, no device or emulator needed
+npm test           # 155 unit tests, no device or emulator needed
 npm run web        # the same app in a browser
 ```
 
@@ -75,6 +75,63 @@ bamboo (or the pebble, or the mouse), and only then does the comprehension
 question appear. The tiles are inert until they have taken part - a fable you
 can skip is not a fable.
 
+### Why it does not repeat itself
+
+The library is stored as a **flat pool of activities tagged by topic**, not as
+fixed five-node maps. A pre-baked map is the same map every time it comes round;
+a pool assembles into thousands of different days.
+
+Each session the assembler picks one activity per category plus a wildcard,
+ranking candidates by:
+
+1. **Never seen** beats seen. The app remembers the last 40 activities played.
+2. **Coldest topic first** - whatever has come up least often wins.
+3. **No topic twice** in the same map.
+4. Seeded randomness among equals, so ties are not always broken the same way.
+
+The result is deterministic for a given day (reopening the app gives the same
+map back) and different for the next one. A test plays ten consecutive sessions
+and fails if a single activity comes round twice; another fails if ten sessions
+cover fewer than thirty topics.
+
+Each day is then named after what is actually in it - "Bicycles and Animal
+Fables", "Trains and Wise Old Stories", "Cars and Long, Long Ago" - and a name
+used recently is skipped.
+
+### Update content: the reasoning layer
+
+Behind the gear icon, **Update content** asks the Content Engine for material on
+topics the child has *not* met yet. It runs in two stages, on purpose:
+
+1. **Reasoning.** The model is handed every topic already covered and asked to
+   work out where the gaps are, spread across the four categories. Asked to
+   "generate more content" in one breath, a model drifts back to trains and
+   lions every time; asked first to find the gaps, it does not.
+2. **Writing.** A second call writes one activity per newly chosen topic.
+
+Everything that survives Zod validation is merged into the device's library and
+**saved to the device**, so new activities are available offline from then on.
+Bundled activities always win a collision, and an activity the app already knows
+is counted as a duplicate rather than stored twice. The sheet reports exactly
+what happened: added, already known, and how many failed validation.
+
+It is on demand by design - a grown-up decides when to spend a generation.
+
+### Working offline
+
+This is a hard requirement, not a fallback:
+
+- **Opening the app makes no network call at all.** A test fails if one happens.
+- Today's map is assembled on the device from the library and pinned to the
+  calendar day, so reopening continues the same day.
+- Speech, sounds, animations and progress are all local.
+- Downloaded activities are persisted, so the library only ever grows. Verified
+  by cutting the network after an update: the count stays up and the game plays.
+
+The only things that need a network are the background pre-fetch, a "Surprise
+me!" with an empty queue, and "Update content" - and each of those falls back to
+the on-device library when it cannot reach anything.
+
 ### Screenshots
 
 | Home | Machine lab | A fable |
@@ -85,9 +142,9 @@ can skip is not a fable.
 | --- | --- | --- |
 | ![The comprehension question](docs/screenshots/story-question.png) | ![A social scenario](docs/screenshots/social-eq.png) | ![General knowledge](docs/screenshots/identify-object.png) |
 
-| Reward | Surprise me! |
-| --- | --- |
-| ![Stars and the surprise button](docs/screenshots/reward.png) | ![The blocking loading overlay](docs/screenshots/surprise-loading.png) |
+| Reward | Surprise me! | Update content |
+| --- | --- | --- |
+| ![Stars and the surprise button](docs/screenshots/reward.png) | ![The blocking loading overlay](docs/screenshots/surprise-loading.png) | ![The grown-ups sheet after an update](docs/screenshots/update-content.png) |
 
 ---
 
@@ -102,14 +159,16 @@ src/
   theme/tokens.ts              colours, spacing, radii, springs - one source of truth
   content/
     schema.ts                  the Zod schemas and the tolerant parser
-    fallbackData.json          the hardcoded offline Knowledge Maps
-    fallbackData.ts            loads and re-validates them
+    fallbackData.json          the hardcoded offline activity library
+    library.ts                 loads it, and merges in anything downloaded
+    assemble.ts                builds a fresh, non-repeating map each session
     mapCache.ts                today's map and the pre-fetched queue
     contentEngine.ts           open -> pre-fetch -> surprise, all fallback-safe
     prompt.ts                  the PRD system prompt + the JSON Schema
   state/
     gameReducer.ts             all session arithmetic, as a pure reducer
     progress.ts                stars and the daily streak
+    history.ts                 what has been played, so the next map moves on
     settings.ts                name and mute preferences
     useDailySession.ts         wires the reducer to speech, sound and timing
   services/
@@ -123,7 +182,7 @@ src/
 server/contentServer.ts        the Content Engine (holds the API key)
 scripts/generateAssets.mjs     regenerates the sounds and both Lottie animations
 scripts/bundleWebArtifact.mjs  folds the web export into one self-contained file
-tests/                         111 unit tests over the pure logic
+tests/                         155 unit tests over the pure logic
 ```
 
 The split that matters: **`src/content/*`, `src/state/*` and `src/utils/*`
@@ -208,6 +267,8 @@ fails or times out, a bundled map plays instead; there is no dead end.
 | --- | --- | --- |
 | `EXPO_PUBLIC_CONTENT_API_URL` | app | empty - play offline |
 | `EXPO_PUBLIC_CONTENT_TIMEOUT_MS` | app | `12000` |
+| `EXPO_PUBLIC_CONTENT_UPDATE_URL` | app | derived from the content URL |
+| `EXPO_PUBLIC_CONTENT_UPDATE_TIMEOUT_MS` | app | `90000` |
 | `ANTHROPIC_API_KEY` | server | required |
 | `CONTENT_MODEL` | server | `claude-opus-5` |
 | `PORT` | server | `8787` |
@@ -301,15 +362,23 @@ App icons are still the Expo template placeholders.
 npm test
 ```
 
-111 tests run in plain Node (via its built-in test runner and TypeScript type
+155 tests run in plain Node (via its built-in test runner and TypeScript type
 stripping - no Jest, no transform config, no emulator). They cover:
 
 - **`schema`** - every rejection rule, all four node types, emoji counting, the
   exactly-two-distractors constraint, unknown-field stripping.
+- **`assemble`** - the diversity guarantees: no repeat across ten consecutive
+  sessions, four categories every day, no topic twice in a map, same-seed
+  determinism, and downloaded activities joining the rotation.
+- **`library`** - every bundled activity validated, topic spread, no single
+  topic dominating, merges that never overwrite bundled content.
+- **`history`** - bounds, re-play handling, and defensive parsing.
 - **`gameReducer`** - scoring, double-tap protection, the fable's two phases,
   advancing past the end, tile-order stability.
 - **`contentEngine`** - that opening the app makes no network call, day pinning,
-  pre-fetch, "Surprise me!", corrupt caches, storage that throws.
+  pre-fetch, "Surprise me!", corrupt caches, storage that throws, and the whole
+  update flow (accumulating batches, duplicates, rejects, failures leaving the
+  library untouched).
 - **`mapCache`** - queue bounds, de-duplication, unparseable entries.
 - **`fallbackData`** - every bundled node re-validated, and checked for the four
   PRD categories, single-emoji icons, and over-long prompts.
@@ -324,7 +393,13 @@ screen, and "Surprise me!" starting a fresh map - with **no console errors**.
 
 The blocking overlay was verified against a content server that never responds:
 the overlay appears, swallows every touch, and after the timeout the app falls
-back to a bundled map rather than hanging.
+back to a library map rather than hanging.
+
+Three sessions were played back to back in the browser: **fifteen questions,
+fifteen distinct** - and three differently named maps. "Update content" was run
+against a stub server: the sheet went from *73 activities across 56 topics* to
+*77 across 60*, and after cutting the network and reloading, the count held and
+the game still played.
 
 `npx expo export` bundles cleanly for both Android and web, which is what proves
 every import, the Reanimated worklets Babel plugin, and the generated assets

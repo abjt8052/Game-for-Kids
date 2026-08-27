@@ -28,4 +28,17 @@ export const CONTENT_TIMEOUT_MS = (() => {
   return Number.isFinite(parsed) && parsed >= 1000 ? parsed : 12000;
 })();
 
+/**
+ * Where "Update content" posts. Optional: when it is empty the engine derives
+ * it from `CONTENT_API_URL` (`.../content` has a sibling `.../update`), so the
+ * usual setup needs one variable, not two.
+ */
+export const CONTENT_UPDATE_URL = tidy(process.env.EXPO_PUBLIC_CONTENT_UPDATE_URL);
+
+/** How long to wait for a content update. Generating a batch takes a while. */
+export const CONTENT_UPDATE_TIMEOUT_MS = (() => {
+  const parsed = Number(tidy(process.env.EXPO_PUBLIC_CONTENT_UPDATE_TIMEOUT_MS));
+  return Number.isFinite(parsed) && parsed >= 5000 ? parsed : 90000;
+})();
+
 export const CONTENT_ENGINE_ENABLED = CONTENT_API_URL.length > 0;

@@ -8,10 +8,14 @@ import {
   pushSpare,
   takeSpare,
 } from '../src/content/mapCache.ts';
-import { FALLBACK_TRAJECTORIES } from '../src/content/fallbackData.ts';
+import { assembleTrajectory } from '../src/content/assemble.ts';
+import { BUNDLED_LIBRARY } from '../src/content/library.ts';
 import type { Trajectory } from '../src/content/schema.ts';
 
-const [first, second, third] = FALLBACK_TRAJECTORIES as [Trajectory, Trajectory, Trajectory];
+const maps = [1, 2, 3, 4].map((seed) =>
+  assembleTrajectory({ library: BUNDLED_LIBRARY, seed: seed * 977 }),
+);
+const [first, second, third] = maps as [Trajectory, Trajectory, Trajectory];
 
 test('a cached day round-trips through JSON', () => {
   const stored = JSON.stringify({ day: '2026-05-01', trajectory: first });
@@ -47,13 +51,13 @@ test('a broken spare list reads as empty rather than throwing', () => {
 
 test('pushSpare keeps the queue bounded', () => {
   let spares: Trajectory[] = [];
-  for (const trajectory of FALLBACK_TRAJECTORIES) {
+  for (const trajectory of maps) {
     spares = pushSpare(spares, trajectory);
   }
-  assert.equal(spares.length, Math.min(MAX_SPARES, FALLBACK_TRAJECTORIES.length));
+  assert.equal(spares.length, Math.min(MAX_SPARES, maps.length));
   assert.equal(
     spares[spares.length - 1]?.trajectory_name,
-    FALLBACK_TRAJECTORIES[FALLBACK_TRAJECTORIES.length - 1]?.trajectory_name,
+    maps[maps.length - 1]?.trajectory_name,
     'the newest map is kept',
   );
 });

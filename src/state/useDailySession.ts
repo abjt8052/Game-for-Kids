@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
-import { CONTENT_API_URL, CONTENT_TIMEOUT_MS } from '../config.ts';
 import {
+  CONTENT_API_URL,
+  CONTENT_TIMEOUT_MS,
+  CONTENT_UPDATE_TIMEOUT_MS,
+  CONTENT_UPDATE_URL,
+} from '../config.ts';
+import {
+  libraryStats,
   openDailyMap,
   prefetchNextMap,
   requestSurpriseMap,
+  updateContentLibrary,
   type DailyMap,
+  type UpdateResult,
 } from '../content/contentEngine.ts';
+import { nodeKey, nodeTopic } from '../content/schema.ts';
 import {
   engineStorage,
   loadChildName,
+  loadHistory,
   loadProgress,
   loadSettings,
   loadSpareMaps,
   saveChildName,
+  saveHistory,
   saveProgress,
   saveSettings,
 } from '../services/storage.ts';
@@ -30,6 +41,7 @@ import {
   type GameState,
 } from './gameReducer.ts';
 import { dayKey, emptyProgress, recordSession, type Progress } from './progress.ts';
+import { recordPlayed } from './history.ts';
 import { DEFAULT_CHILD_NAME, defaultSettings, type Settings } from './settings.ts';
 
 /** Which screen is on top. Deliberately not a router: three screens, one state. */
@@ -38,6 +50,11 @@ export type Phase = 'home' | 'playing' | 'reward';
 const PRAISE = ['Yes!', 'You got it!', 'Well done!', 'That is right!', 'Brilliant!'];
 const TRY_AGAIN = "Let's try another one!";
 const SURPRISE_MESSAGE = 'Finding something new…';
+
+/** How much material the app can play without a network. */
+export type LibraryStats = { total: number; topics: number; downloaded: number };
+
+const EMPTY_STATS: LibraryStats = { total: 0, topics: 0, downloaded: 0 };
 
 /** How long to let the app settle before generating tomorrow's map. */
 const PREFETCH_DELAY_MS = 2500;
@@ -49,6 +66,11 @@ export type DailySession = {
   /** True while a surprise map is being generated and the UI is blocked. */
   busy: boolean;
   busyMessage: string;
+  /** True while "Update content" is talking to the Content Engine. */
+  updating: boolean;
+  /** What the last content update did, for the grown-ups sheet. */
+  lastUpdate: UpdateResult | null;
+  library: LibraryStats;
   childName: string;
   settings: Settings;
   progress: Progress;
@@ -61,6 +83,7 @@ export type DailySession = {
   goHome: () => void;
   updateName: (name: string) => void;
   updateSettings: (settings: Settings) => void;
+  updateContent: () => void;
   resetProgress: () => void;
 };
 
@@ -73,6 +96,9 @@ export function useDailySession(): DailySession {
   const [phase, setPhase] = useState<Phase>('home');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [lastUpdate, setLastUpdate] = useState<UpdateResult | null>(null);
+  const [library, setLibrary] = useState<LibraryStats>(EMPTY_STATS);
   const [childName, setChildName] = useState(DEFAULT_CHILD_NAME);
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [progress, setProgress] = useState<Progress>(emptyProgress);
@@ -83,6 +109,8 @@ export function useDailySession(): DailySession {
   const sessionToken = useRef(0);
   /** Stops two pre-fetches racing each other for the same spare slot. */
   const prefetching = useRef(false);
+  /** Stops a double tap on "Update content" spending two generations. */
+  const updatingRef = useRef(false);
   const gameRef = useRef(game);
   const nameRef = useRef(childName);
   const progressRef = useRef(progress);
@@ -104,9 +132,9 @@ export function useDailySession(): DailySession {
       day: dayKey(new Date()),
       seed: hashString(`${Date.now()}:${Math.random()}:${seedSuffix}`),
       endpoint: CONTENT_API_URL,
+      updateEndpoint: CONTENT_UPDATE_URL,
       timeoutMs: CONTENT_TIMEOUT_MS,
       storage: engineStorage,
-      avoidName: progressRef.current.lastTrajectory ?? undefined,
     }),
     [],
   );
@@ -150,6 +178,7 @@ export function useDailySession(): DailySession {
       setVoiceEnabled(storedSettings.voiceEnabled);
       setSoundEnabled(storedSettings.soundEnabled);
       setReady(true);
+      setLibrary(await libraryStats(engineStorage));
 
       // The PRD's pre-fetch: on open, quietly generate tomorrow's map. It runs
       // whether or not the child taps Play, and it is never awaited by the UI.
@@ -249,6 +278,32 @@ export function useDailySession(): DailySession {
     void saveSettings(next);
   }, []);
 
+  /**
+   * "Update content": asks the Content Engine for material on topics the child
+   * has not met yet, and saves whatever survives validation to the device.
+   * Deliberately on demand - a grown-up decides when to spend a generation.
+   */
+  const updateContent = useCallback(() => {
+    if (updatingRef.current) return;
+    updatingRef.current = true;
+    setUpdating(true);
+    setLastUpdate(null);
+
+    void (async () => {
+      const result = await updateContentLibrary({
+        ...engineOptions('update'),
+        timeoutMs: CONTENT_UPDATE_TIMEOUT_MS,
+      });
+      const stats = await libraryStats(engineStorage);
+
+      updatingRef.current = false;
+      if (!mounted.current) return;
+      setLastUpdate(result);
+      setLibrary(stats);
+      setUpdating(false);
+    })();
+  }, [engineOptions]);
+
   const resetProgress = useCallback(() => {
     setProgress(emptyProgress);
     void saveProgress(emptyProgress);
@@ -328,6 +383,18 @@ export function useDailySession(): DailySession {
 
     setProgress(next);
     void saveProgress(next);
+
+    // Remember what was played, so tomorrow's map goes somewhere else.
+    void (async () => {
+      const nodes = finished.views.map((view) => view.node);
+      const updated = recordPlayed(await loadHistory(), {
+        nodeKeys: nodes.map(nodeKey),
+        topics: nodes.map(nodeTopic),
+        mapName: finished.trajectoryName,
+      });
+      await saveHistory(updated);
+    })();
+
     setPhase('reward');
     speak(`Amazing work, ${nameRef.current}! You finished the whole map.`);
   }, [game.status]);
@@ -339,6 +406,9 @@ export function useDailySession(): DailySession {
     ready,
     busy,
     busyMessage: SURPRISE_MESSAGE,
+    updating,
+    lastUpdate,
+    library,
     childName,
     settings,
     progress,
@@ -351,6 +421,7 @@ export function useDailySession(): DailySession {
     goHome,
     updateName,
     updateSettings,
+    updateContent,
     resetProgress,
   };
 }

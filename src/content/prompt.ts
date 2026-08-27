@@ -166,3 +166,118 @@ export const TRAJECTORY_JSON_SCHEMA = {
   required: ['trajectory_name', 'nodes'],
   additionalProperties: false,
 } as const;
+
+/* ------------------------------------------------- the content update layer */
+
+/** How many new topics one "Update content" run proposes. */
+export const TOPICS_PER_UPDATE = 8;
+/** How many new activities it then writes - two per PRD category. */
+export const NODES_PER_UPDATE = 8;
+
+/**
+ * Stage one of "Update content": the reasoning step.
+ *
+ * The model is given every topic the child has already met and asked to work
+ * out where the gaps are. Doing this as its own call - rather than folding it
+ * into generation - is what keeps updates from drifting back to trains and
+ * lions every time.
+ */
+export const TOPIC_PLAN_SYSTEM_PROMPT = [
+  'You are an expert Montessori educator planning the next month of learning for a 5-year-old.',
+  'You will be given the list of topics the child has already covered.',
+  'Think about what a curious five-year-old has NOT met yet, and propose genuinely new ground.',
+  'Spread your proposals across four categories: machine_lab (how a machine works), story_page',
+  '(a fable from Panchatantra, ancient history, or Chinese philosophy), social_eq (kindness,',
+  'sharing, empathy) and identify_object (geography, countries, nature, science).',
+  'Never propose a topic that is already covered, and never propose two topics that a child',
+  'would experience as the same thing. Prefer the concrete and the visible over the abstract.',
+].join(' ');
+
+export function buildTopicPlanPrompt(knownTopics: readonly string[]): string {
+  const covered = knownTopics.length > 0 ? knownTopics.join(', ') : '(nothing yet)';
+  return [
+    `Propose ${TOPICS_PER_UPDATE} new topics.`,
+    '',
+    'Already covered, do not repeat any of these:',
+    covered,
+    '',
+    'For each topic give:',
+    '- "slug": lower-case-with-hyphens, at most 32 characters.',
+    '- "title": two or three friendly words a parent would recognise, e.g. "Deep Sea Animals".',
+    '- "category": one of machine_lab, story_page, social_eq, identify_object.',
+    '- "why": one short sentence on what a five-year-old gains from it.',
+  ].join('\n');
+}
+
+export const TOPIC_PLAN_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    topics: {
+      type: 'array',
+      minItems: TOPICS_PER_UPDATE,
+      maxItems: TOPICS_PER_UPDATE,
+      items: {
+        type: 'object',
+        properties: {
+          slug: { type: 'string' },
+          title: { type: 'string' },
+          category: {
+            type: 'string',
+            enum: ['machine_lab', 'story_page', 'social_eq', 'identify_object'],
+          },
+          why: { type: 'string' },
+        },
+        required: ['slug', 'title', 'category', 'why'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['topics'],
+  additionalProperties: false,
+} as const;
+
+/** Stage two: write the activities for the topics stage one chose. */
+export const LIBRARY_SYSTEM_PROMPT = [
+  CONTENT_SYSTEM_PROMPT,
+  'This time you are not building one day - you are writing new activities for a library, one',
+  'for each topic you are given, each tagged with its topic slug.',
+].join(' ');
+
+export function buildLibraryPrompt(
+  topics: readonly { slug: string; title: string; category: string; why: string }[],
+): string {
+  return [
+    `Write exactly one activity for each of these ${topics.length} topics, in this order:`,
+    ...topics.map(
+      (topic) => `- "${topic.slug}" (${topic.category}, "${topic.title}"): ${topic.why}`,
+    ),
+    '',
+    'Set each activity\'s "topic" to the slug exactly as written above.',
+    '',
+    CONTENT_USER_PROMPT.slice(CONTENT_USER_PROMPT.indexOf('Node types, mapped to the categories:')),
+  ].join('\n');
+}
+
+const LIBRARY_NODE_SCHEMA = {
+  ...TRAJECTORY_JSON_SCHEMA.properties.nodes.items,
+  properties: {
+    topic: { type: 'string', description: 'The topic slug this activity was written for.' },
+    ...TRAJECTORY_JSON_SCHEMA.properties.nodes.items.properties,
+  },
+  required: ['topic', ...TRAJECTORY_JSON_SCHEMA.properties.nodes.items.required],
+} as const;
+
+/** The payload the app merges into its on-device library. */
+export const LIBRARY_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    nodes: {
+      type: 'array',
+      minItems: NODES_PER_UPDATE,
+      maxItems: NODES_PER_UPDATE,
+      items: LIBRARY_NODE_SCHEMA,
+    },
+  },
+  required: ['nodes'],
+  additionalProperties: false,
+} as const;

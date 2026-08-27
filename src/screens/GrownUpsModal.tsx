@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -13,6 +14,8 @@ import {
 
 import { BouncyPressable } from '../components/BouncyPressable.tsx';
 import { CONTENT_API_URL, CONTENT_ENGINE_ENABLED } from '../config.ts';
+import type { UpdateResult } from '../content/contentEngine.ts';
+import type { LibraryStats } from '../state/useDailySession.ts';
 import { MAX_NAME_LENGTH, type Settings } from '../state/settings.ts';
 import type { GameState } from '../state/gameReducer.ts';
 import { countOf } from '../utils/text.ts';
@@ -39,6 +42,11 @@ type GrownUpsModalProps = {
   progress: Progress;
   /** How many maps the background pre-fetch has waiting. */
   spares: number;
+  /** How much material is playable with no network at all. */
+  library: LibraryStats;
+  updating: boolean;
+  lastUpdate: UpdateResult | null;
+  onUpdateContent: () => void;
   onResetProgress: () => void;
 };
 
@@ -64,6 +72,10 @@ export function GrownUpsModal({
   game,
   progress,
   spares,
+  library,
+  updating,
+  lastUpdate,
+  onUpdateContent,
   onResetProgress,
 }: GrownUpsModalProps) {
   const [draftName, setDraftName] = useState(childName);
@@ -124,11 +136,58 @@ export function GrownUpsModal({
           />
 
           <View style={styles.section}>
+            <Text style={styles.label}>Activities on this device</Text>
+            <Text style={styles.body}>
+              {countOf(library.total, 'activity', 'activities')} across{' '}
+              {countOf(library.topics, 'topic')}, all playable with no internet.
+              {library.downloaded > 0 ? ` ${library.downloaded} were added by an update.` : ''}
+            </Text>
+
+            <BouncyPressable
+              onPress={onUpdateContent}
+              disabled={updating || !CONTENT_ENGINE_ENABLED}
+              accessibilityLabel="Update content"
+              style={[
+                styles.updateButton,
+                (updating || !CONTENT_ENGINE_ENABLED) && styles.updateButtonDisabled,
+              ]}
+            >
+              {updating ? <ActivityIndicator color={colors.surface} /> : null}
+              <Text style={styles.updateLabel}>
+                {updating ? 'Finding new topics\u2026' : 'Update content'}
+              </Text>
+            </BouncyPressable>
+
+            {updating ? (
+              <Text style={styles.note}>
+                The Content Engine is working out which topics have not come up yet, then writing
+                new activities for them. This can take a minute.
+              </Text>
+            ) : null}
+
+            {lastUpdate && !updating ? (
+              <Text style={[styles.note, lastUpdate.ok && styles.noteGood]}>
+                {lastUpdate.reason}
+                {lastUpdate.rejected > 0
+                  ? ` ${countOf(lastUpdate.rejected, 'activity', 'activities')} failed checks.`
+                  : ''}
+              </Text>
+            ) : null}
+
+            {!CONTENT_ENGINE_ENABLED ? (
+              <Text style={styles.note}>
+                Updating needs a content server. Without one the app still works - it just cannot
+                add anything new.
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.section}>
             <Text style={styles.label}>Content Engine</Text>
             <Text style={styles.body}>
               {CONTENT_ENGINE_ENABLED
                 ? `Connected to ${CONTENT_API_URL}`
-                : 'Not configured - the app is playing its built-in puzzles.'}
+                : 'Not configured - the app plays from its own library.'}
             </Text>
             {game.views.length > 0 ? (
               <Text style={styles.body}>Last map: {SOURCE_LABEL[game.source]}</Text>
@@ -136,11 +195,6 @@ export function GrownUpsModal({
             <Text style={styles.body}>
               {countOf(spares, 'map')} generated ahead of time and waiting.
             </Text>
-            {game.notes.map((note, index) => (
-              <Text key={index} style={styles.note}>
-                • {note}
-              </Text>
-            ))}
           </View>
 
           <View style={styles.section}>
@@ -267,6 +321,29 @@ const styles = StyleSheet.create({
   toggleText: {
     flex: 1,
     gap: spacing.xs,
+  },
+  updateButton: {
+    marginTop: spacing.sm,
+    minHeight: touchTarget.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+  },
+  updateButtonDisabled: {
+    backgroundColor: colors.textMuted,
+  },
+  updateLabel: {
+    fontFamily: fontFamily.rounded,
+    fontSize: fontSize.small,
+    fontWeight: '900',
+    color: colors.surface,
+  },
+  noteGood: {
+    color: colors.successDark,
   },
   resetButton: {
     marginTop: spacing.sm,

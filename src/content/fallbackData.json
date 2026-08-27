@@ -1,302 +1,1080 @@
 {
-  "_comment": "Hardcoded offline Knowledge Maps. This is what plays when there is no network, no content server, or the LLM returns something that fails Zod validation. Every trajectory here is re-validated by the test suite, so this file cannot drift away from the schema.",
-  "trajectories": [
+  "_comment": "The hardcoded offline content library. Nodes are stored flat and tagged with a topic; the engine assembles a fresh five-stop map from them each session, one node per category, preferring topics the child has not seen recently. Every node here is re-validated by the test suite, so this file cannot drift away from the schema.",
+  "topics": {
+    "trains": "Trains",
+    "planes": "Aeroplanes",
+    "diggers": "Diggers",
+    "rockets": "Rockets",
+    "sailing": "Sailing Boats",
+    "bicycles": "Bicycles",
+    "cars": "Cars",
+    "helicopters": "Helicopters",
+    "ships": "Big Ships",
+    "tractors": "Tractors",
+    "lifts": "Lifts",
+    "fire-engines": "Fire Engines",
+    "hot-air-balloons": "Hot Air Balloons",
+    "torches": "Torches",
+    "panchatantra": "Old Indian Tales",
+    "chinese-wisdom": "Wise Old Stories",
+    "ancient-history": "Long, Long Ago",
+    "aesop": "Animal Fables",
+    "sharing": "Sharing",
+    "including-others": "Making Friends",
+    "helping": "Helping",
+    "taking-turns": "Taking Turns",
+    "apologising": "Saying Sorry",
+    "comforting": "Kind Hands",
+    "honesty": "Telling the Truth",
+    "patience": "Waiting",
+    "gratitude": "Thank You",
+    "gentleness": "Gentle Paws",
+    "asking-for-help": "Asking for Help",
+    "tidying": "Tidying Up",
+    "trucks": "Big Trucks",
+    "helpers": "Helpers",
+    "deep-sea": "Deep Sea Animals",
+    "insects": "Little Bugs",
+    "birds": "Birds",
+    "jungle": "Jungle Animals",
+    "farm": "The Farm",
+    "oceans": "Oceans",
+    "mountains": "Mountains",
+    "desert": "The Desert",
+    "frozen-north": "Ice and Snow",
+    "our-planet": "Our Planet",
+    "the-sun": "The Sun",
+    "weather": "Weather",
+    "growing-things": "Growing Things",
+    "trees": "Trees",
+    "floating": "Floating",
+    "magnets": "Magnets",
+    "your-body": "Your Body",
+    "good-food": "Good Food",
+    "living-things": "Living Things",
+    "flying": "Flying",
+    "shapes": "Shapes",
+    "colours": "Colours",
+    "day-and-night": "Day and Night",
+    "garden": "The Garden"
+  },
+  "nodes": [
     {
-      "trajectory_name": "Trains, Tales, and Kindness",
-      "nodes": [
-        {
-          "type": "machine_lab",
-          "concept": "fuel_and_energy",
-          "voice_prompt": "The steam engine needs energy to pull the train! What should we give it?",
-          "target": { "label": "Steam Engine", "icon": "🚂" },
-          "correct_answer": {
-            "label": "Coal",
-            "icon": "🪨",
-            "success_voice": "Great! Coal burns to make steam, and steam pushes the wheels!"
-          },
-          "distractors": [
-            { "label": "Ice", "icon": "🧊" },
-            { "label": "Leaf", "icon": "🍂" }
-          ]
-        },
-        {
-          "type": "story_page",
-          "story_title": "The Oak and the Bamboo",
-          "voice_prompt": "A strong wind blew. The stiff oak tree broke, but the bamboo bent in the wind to stay safe. Tap the bamboo to help it bend!",
-          "interaction_target": { "label": "Bamboo", "icon": "🎋", "action": "tap" },
-          "comprehension_question": {
-            "voice_prompt": "What did the bamboo do to stay safe?",
-            "correct_answer": {
-              "label": "Bend",
-              "icon": "↪️",
-              "success_voice": "Yes! Bending a little kept the bamboo safe and strong."
-            },
-            "distractors": [{ "label": "Break", "icon": "💥" }]
-          }
-        },
-        {
-          "type": "social_eq",
-          "voice_prompt": "Your friend dropped his ice cream. He feels sad. What should we do to be kind?",
-          "scenario_icon": "😢",
-          "correct_answer": {
-            "label": "Share",
-            "icon": "🍦",
-            "success_voice": "That is so kind! Sharing makes our friends feel loved."
-          },
-          "distractors": [
-            { "label": "Laugh", "icon": "😂" },
-            { "label": "Walk Away", "icon": "🚶" }
-          ]
-        },
-        {
-          "type": "identify_object",
-          "voice_prompt": "Which of these is a dump truck that carries heavy rocks?",
-          "correct_answer": { "label": "Dump Truck", "icon": "🛻" },
-          "distractors": [
-            { "label": "Ambulance", "icon": "🚑" },
-            { "label": "Bicycle", "icon": "🚲" }
-          ]
-        },
-        {
-          "type": "sequence_logic",
-          "voice_prompt": "Look at the train. What comes next?",
-          "sequence": [
-            { "label": "Engine", "icon": "🚂" },
-            { "label": "Carriage", "icon": "🚃" },
-            { "label": "Engine", "icon": "🚂" }
-          ],
-          "correct_answer": { "label": "Carriage", "icon": "🚃" },
-          "distractors": [
-            { "label": "Rocket", "icon": "🚀" },
-            { "label": "Bicycle", "icon": "🚲" }
-          ]
-        }
+      "type": "machine_lab",
+      "topic": "trains",
+      "concept": "fuel_and_energy",
+      "voice_prompt": "The steam engine needs energy to pull the train! What should we give it?",
+      "target": { "label": "Steam Engine", "icon": "🚂" },
+      "correct_answer": {
+        "label": "Coal",
+        "icon": "🪨",
+        "success_voice": "Great! Coal burns to make steam, and steam pushes the wheels!"
+      },
+      "distractors": [
+        { "label": "Ice", "icon": "🧊" },
+        { "label": "Leaf", "icon": "🍂" }
       ]
     },
     {
-      "trajectory_name": "Sky Machines and Brave Hearts",
-      "nodes": [
-        {
-          "type": "machine_lab",
-          "concept": "thrust_and_lift",
-          "voice_prompt": "The aeroplane must go very fast to lift off the ground. What pushes it?",
-          "target": { "label": "Aeroplane", "icon": "✈️" },
-          "correct_answer": {
-            "label": "Engine",
-            "icon": "⚙️",
-            "success_voice": "Yes! The engines push the plane fast, and the wings lift it into the sky."
-          },
-          "distractors": [
-            { "label": "Balloon", "icon": "🎈" },
-            { "label": "Anchor", "icon": "⚓" }
-          ]
-        },
-        {
-          "type": "story_page",
-          "story_title": "The Thirsty Crow",
-          "voice_prompt": "The crow was very thirsty, but the water sat too low to reach. So he dropped pebbles into the pot until the water rose up! Tap a pebble to help him.",
-          "interaction_target": { "label": "Pebble", "icon": "🪨", "action": "tap" },
-          "comprehension_question": {
-            "voice_prompt": "How did the clever crow reach the water?",
-            "correct_answer": {
-              "label": "Dropped pebbles",
-              "icon": "🪨",
-              "success_voice": "Clever! Thinking carefully solved a problem that shouting could not."
-            },
-            "distractors": [
-              { "label": "Shouted", "icon": "📣" },
-              { "label": "Fell asleep", "icon": "😴" }
-            ]
-          }
-        },
-        {
-          "type": "social_eq",
-          "voice_prompt": "A new child is standing alone at the park. He looks shy. What should we do?",
-          "scenario_icon": "🧍",
-          "correct_answer": {
-            "label": "Ask him to play",
-            "icon": "🤝",
-            "success_voice": "Wonderful! Asking someone to play makes them feel welcome."
-          },
-          "distractors": [
-            { "label": "Point at him", "icon": "👉" },
-            { "label": "Run away", "icon": "🏃" }
-          ]
-        },
-        {
-          "type": "identify_object",
-          "voice_prompt": "Which one of these flies high above the clouds?",
-          "correct_answer": { "label": "Aeroplane", "icon": "✈️" },
-          "distractors": [
-            { "label": "Sailboat", "icon": "⛵" },
-            { "label": "Tractor", "icon": "🚜" }
-          ]
-        },
-        {
-          "type": "sequence_logic",
-          "voice_prompt": "Look at the pattern. What comes next?",
-          "sequence": [
-            { "label": "Sun", "icon": "☀️" },
-            { "label": "Moon", "icon": "🌙" },
-            { "label": "Sun", "icon": "☀️" }
-          ],
-          "correct_answer": { "label": "Moon", "icon": "🌙" },
-          "distractors": [
-            { "label": "Star", "icon": "⭐" },
-            { "label": "Cloud", "icon": "☁️" }
-          ]
-        }
+      "type": "machine_lab",
+      "topic": "planes",
+      "concept": "thrust_and_lift",
+      "voice_prompt": "The aeroplane must go very fast to lift off the ground. What pushes it?",
+      "target": { "label": "Aeroplane", "icon": "✈️" },
+      "correct_answer": {
+        "label": "Engine",
+        "icon": "⚙️",
+        "success_voice": "Yes! The engines push the plane fast, and the wings lift it into the sky."
+      },
+      "distractors": [
+        { "label": "Balloon", "icon": "🎈" },
+        { "label": "Anchor", "icon": "⚓" }
       ]
     },
     {
-      "trajectory_name": "Big Diggers and Wise Words",
-      "nodes": [
-        {
-          "type": "machine_lab",
-          "concept": "levers_and_lifting",
-          "voice_prompt": "The digger has to scoop up heavy, wet mud. Which part does the scooping?",
-          "target": { "label": "Digger", "icon": "🏗️" },
-          "correct_answer": {
-            "label": "Big bucket",
-            "icon": "🪣",
-            "success_voice": "That is right! The bucket scoops, and the long arm lifts it high."
-          },
-          "distractors": [
-            { "label": "Feather", "icon": "🪶" },
-            { "label": "Spoon", "icon": "🥄" }
-          ]
-        },
-        {
-          "type": "story_page",
-          "story_title": "The Old Man and the Mountain",
-          "voice_prompt": "An old man wanted to move a huge mountain. Every single day he carried away one small stone, until at last a path appeared. Tap a stone to help him.",
-          "interaction_target": { "label": "Stone", "icon": "🪨", "action": "tap" },
-          "comprehension_question": {
-            "voice_prompt": "How did the old man move the mountain?",
-            "correct_answer": {
-              "label": "A bit each day",
-              "icon": "🐌",
-              "success_voice": "Yes! A little every day gets the biggest jobs done."
-            },
-            "distractors": [
-              { "label": "All at once", "icon": "💥" },
-              { "label": "He gave up", "icon": "😴" }
-            ]
-          }
-        },
-        {
-          "type": "social_eq",
-          "voice_prompt": "Your sister is sad because her block tower fell down. What should we do?",
-          "scenario_icon": "😔",
-          "correct_answer": {
-            "label": "Help rebuild it",
-            "icon": "🧱",
-            "success_voice": "Kind! Helping someone try again makes them feel strong."
-          },
-          "distractors": [
-            { "label": "Laugh", "icon": "😂" },
-            { "label": "Take the blocks", "icon": "🙅" }
-          ]
-        },
-        {
-          "type": "identify_object",
-          "voice_prompt": "Which one of these carries people to the hospital very fast?",
-          "correct_answer": { "label": "Ambulance", "icon": "🚑" },
-          "distractors": [
-            { "label": "Bus", "icon": "🚌" },
-            { "label": "Sailboat", "icon": "⛵" }
-          ]
-        },
-        {
-          "type": "sequence_logic",
-          "voice_prompt": "Look at the colours. What comes next?",
-          "sequence": [
-            { "label": "Red circle", "icon": "🔴" },
-            { "label": "Blue circle", "icon": "🔵" },
-            { "label": "Red circle", "icon": "🔴" }
-          ],
-          "correct_answer": { "label": "Blue circle", "icon": "🔵" },
-          "distractors": [
-            { "label": "Yellow circle", "icon": "🟡" },
-            { "label": "Green circle", "icon": "🟢" }
-          ]
-        }
+      "type": "machine_lab",
+      "topic": "diggers",
+      "concept": "levers_and_lifting",
+      "voice_prompt": "The digger has to scoop up heavy, wet mud. Which part does the scooping?",
+      "target": { "label": "Digger", "icon": "🏗️" },
+      "correct_answer": {
+        "label": "Big bucket",
+        "icon": "🪣",
+        "success_voice": "That is right! The bucket scoops, and the long arm lifts it high."
+      },
+      "distractors": [
+        { "label": "Feather", "icon": "🪶" },
+        { "label": "Spoon", "icon": "🥄" }
       ]
     },
     {
-      "trajectory_name": "Rockets, Rivers, and Sharing",
-      "nodes": [
-        {
-          "type": "machine_lab",
-          "concept": "thrust_and_flight",
-          "voice_prompt": "A rocket must push very hard to leave the Earth. What comes out of the bottom?",
-          "target": { "label": "Rocket", "icon": "🚀" },
-          "correct_answer": {
-            "label": "Fire",
-            "icon": "🔥",
-            "success_voice": "Yes! Burning fuel pushes fire down, so the rocket flies up."
-          },
-          "distractors": [
-            { "label": "Bubbles", "icon": "🫧" },
-            { "label": "Snow", "icon": "❄️" }
-          ]
+      "type": "machine_lab",
+      "topic": "rockets",
+      "concept": "thrust_and_flight",
+      "voice_prompt": "A rocket must push very hard to leave the Earth. What comes out of the bottom?",
+      "target": { "label": "Rocket", "icon": "🚀" },
+      "correct_answer": {
+        "label": "Fire",
+        "icon": "🔥",
+        "success_voice": "Yes! Burning fuel pushes fire down, so the rocket flies up."
+      },
+      "distractors": [
+        { "label": "Bubbles", "icon": "🫧" },
+        { "label": "Snow", "icon": "❄️" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "sailing",
+      "concept": "wind_power",
+      "voice_prompt": "This little boat has no engine at all. What makes it go?",
+      "target": { "label": "Sailboat", "icon": "⛵" },
+      "correct_answer": {
+        "label": "Wind",
+        "icon": "💨",
+        "success_voice": "Yes! Wind pushes the sail, and the sail pulls the boat along."
+      },
+      "distractors": [
+        { "label": "Rope", "icon": "🪢" },
+        { "label": "Rock", "icon": "🪨" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "bicycles",
+      "concept": "pushing_and_turning",
+      "voice_prompt": "A bicycle needs something to turn its wheels. What do your legs push?",
+      "target": { "label": "Bicycle", "icon": "🚲" },
+      "correct_answer": {
+        "label": "Pedals",
+        "icon": "🦶",
+        "success_voice": "Right! Your legs push the pedals, the chain turns, and away you go."
+      },
+      "distractors": [
+        { "label": "Horn", "icon": "📣" },
+        { "label": "Umbrella", "icon": "☂️" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "cars",
+      "concept": "fuel_and_energy",
+      "voice_prompt": "The car will not start. What do we put into its tank?",
+      "target": { "label": "Car", "icon": "🚗" },
+      "correct_answer": {
+        "label": "Fuel",
+        "icon": "⛽",
+        "success_voice": "Yes! The engine burns fuel, and that turns the wheels round."
+      },
+      "distractors": [
+        { "label": "Milk", "icon": "🥛" },
+        { "label": "Sand", "icon": "🏖️" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "helicopters",
+      "concept": "lift_and_rotors",
+      "voice_prompt": "A helicopter has no long wings. What spins on top to lift it up?",
+      "target": { "label": "Helicopter", "icon": "🚁" },
+      "correct_answer": {
+        "label": "Spinning blades",
+        "icon": "🌀",
+        "success_voice": "Yes! The blades push air downwards, so the helicopter goes upwards."
+      },
+      "distractors": [
+        { "label": "Big wheel", "icon": "🎡" },
+        { "label": "Kite", "icon": "🪁" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "ships",
+      "concept": "propellers",
+      "voice_prompt": "Something spins under the ship to push it along. What is it?",
+      "target": { "label": "Ship", "icon": "🚢" },
+      "correct_answer": {
+        "label": "Propeller",
+        "icon": "🌀",
+        "success_voice": "Yes! The propeller pushes water backwards, so the ship goes forwards."
+      },
+      "distractors": [
+        { "label": "Anchor", "icon": "⚓" },
+        { "label": "Ladder", "icon": "🪜" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "tractors",
+      "concept": "grip_and_pulling",
+      "voice_prompt": "The tractor pulls a heavy plough through soft mud. What stops it slipping?",
+      "target": { "label": "Tractor", "icon": "🚜" },
+      "correct_answer": {
+        "label": "Big bumpy wheels",
+        "icon": "⚙️",
+        "success_voice": "Yes! Huge bumpy wheels grip the mud so the tractor can pull and pull."
+      },
+      "distractors": [
+        { "label": "Whistle", "icon": "📯" },
+        { "label": "Pillow", "icon": "🛏️" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "lifts",
+      "concept": "ropes_and_motors",
+      "voice_prompt": "The lift carries people up the tall building. What pulls it up?",
+      "target": { "label": "Lift", "icon": "🛗" },
+      "correct_answer": {
+        "label": "Strong rope",
+        "icon": "🪢",
+        "success_voice": "Yes! A strong rope and a motor pull the lift up, and let it gently down."
+      },
+      "distractors": [
+        { "label": "Balloon", "icon": "🎈" },
+        { "label": "Ladder", "icon": "🪜" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "fire-engines",
+      "concept": "putting_out_fire",
+      "voice_prompt": "The fire engine has arrived at the flames. What does it spray?",
+      "target": { "label": "Fire Engine", "icon": "🚒" },
+      "correct_answer": {
+        "label": "Water",
+        "icon": "🌊",
+        "success_voice": "Yes! Water cools the fire down until the flames go out."
+      },
+      "distractors": [
+        { "label": "Juice", "icon": "🧃" },
+        { "label": "Feathers", "icon": "🪶" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "hot-air-balloons",
+      "concept": "hot_air_rises",
+      "voice_prompt": "This balloon only flies when the air inside is very warm. What heats it?",
+      "target": { "label": "Balloon", "icon": "🎈" },
+      "correct_answer": {
+        "label": "Flame",
+        "icon": "🔥",
+        "success_voice": "Yes! Warm air is lighter than cold air, so the balloon floats upwards."
+      },
+      "distractors": [
+        { "label": "Ice", "icon": "🧊" },
+        { "label": "Rain", "icon": "🌧️" }
+      ]
+    },
+    {
+      "type": "machine_lab",
+      "topic": "torches",
+      "concept": "electricity",
+      "voice_prompt": "The torch will not light up at all. What does it need inside?",
+      "target": { "label": "Torch", "icon": "🔦" },
+      "correct_answer": {
+        "label": "Battery",
+        "icon": "🔋",
+        "success_voice": "Yes! The battery gives the torch electricity, and electricity makes light."
+      },
+      "distractors": [
+        { "label": "Sticker", "icon": "🏷️" },
+        { "label": "Button", "icon": "🔘" }
+      ]
+    },
+
+    {
+      "type": "story_page",
+      "topic": "panchatantra",
+      "story_title": "The Thirsty Crow",
+      "voice_prompt": "The crow was very thirsty, but the water sat too low to reach. So he dropped pebbles into the pot until the water rose up! Tap a pebble to help him.",
+      "interaction_target": { "label": "Pebble", "icon": "🪨", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "How did the clever crow reach the water?",
+        "correct_answer": {
+          "label": "Dropped pebbles",
+          "icon": "🪨",
+          "success_voice": "Clever! Thinking carefully solved a problem that shouting could not."
         },
-        {
-          "type": "story_page",
-          "story_title": "The Elephants and the Mice",
-          "voice_prompt": "Hunters trapped the great elephants in thick ropes. Then the tiny mice came and chewed and chewed until every elephant was free! Tap a mouse to help.",
-          "interaction_target": { "label": "Mouse", "icon": "🐭", "action": "tap" },
-          "comprehension_question": {
-            "voice_prompt": "Who set the big elephants free?",
-            "correct_answer": {
-              "label": "The tiny mice",
-              "icon": "🐭",
-              "success_voice": "Yes! Even the smallest friend can do something very big."
-            },
-            "distractors": [
-              { "label": "The hunters", "icon": "🪤" },
-              { "label": "Nobody", "icon": "🚫" }
-            ]
-          }
+        "distractors": [
+          { "label": "Shouted", "icon": "📣" },
+          { "label": "Fell asleep", "icon": "😴" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "chinese-wisdom",
+      "story_title": "The Old Man and the Mountain",
+      "voice_prompt": "An old man wanted to move a huge mountain. Every single day he carried away one small stone, until at last a path appeared. Tap a stone to help him.",
+      "interaction_target": { "label": "Stone", "icon": "🪨", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "How did the old man move the mountain?",
+        "correct_answer": {
+          "label": "A bit each day",
+          "icon": "🐌",
+          "success_voice": "Yes! A little every day gets the biggest jobs done."
         },
-        {
-          "type": "social_eq",
-          "voice_prompt": "One swing is left, and two friends both want it. What should we do?",
-          "scenario_icon": "🤔",
-          "correct_answer": {
-            "label": "Take turns",
-            "icon": "🔁",
-            "success_voice": "Perfect! Taking turns means everybody gets a go."
-          },
-          "distractors": [
-            { "label": "Push him away", "icon": "😠" },
-            { "label": "Keep it all day", "icon": "🙈" }
-          ]
+        "distractors": [
+          { "label": "All at once", "icon": "💥" },
+          { "label": "He gave up", "icon": "😴" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "chinese-wisdom",
+      "story_title": "The Oak and the Bamboo",
+      "voice_prompt": "A strong wind blew. The stiff oak tree broke, but the bamboo bent in the wind to stay safe. Tap the bamboo to help it bend!",
+      "interaction_target": { "label": "Bamboo", "icon": "🎋", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "What did the bamboo do to stay safe?",
+        "correct_answer": {
+          "label": "Bend",
+          "icon": "↪️",
+          "success_voice": "Yes! Bending a little kept the bamboo safe and strong."
         },
-        {
-          "type": "identify_object",
-          "voice_prompt": "Which one of these is the biggest animal in the whole ocean?",
-          "correct_answer": { "label": "Whale", "icon": "🐳" },
-          "distractors": [
-            { "label": "Crab", "icon": "🦀" },
-            { "label": "Bee", "icon": "🐝" }
-          ]
+        "distractors": [{ "label": "Break", "icon": "💥" }]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "panchatantra",
+      "story_title": "The Elephants and the Mice",
+      "voice_prompt": "Hunters trapped the great elephants in thick ropes. Then the tiny mice came and chewed and chewed until every elephant was free! Tap a mouse to help.",
+      "interaction_target": { "label": "Mouse", "icon": "🐭", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "Who set the big elephants free?",
+        "correct_answer": {
+          "label": "The tiny mice",
+          "icon": "🐭",
+          "success_voice": "Yes! Even the smallest friend can do something very big."
         },
-        {
-          "type": "sequence_logic",
-          "voice_prompt": "Look at the pattern. What comes next?",
-          "sequence": [
-            { "label": "Wave", "icon": "🌊" },
-            { "label": "Dolphin", "icon": "🐬" },
-            { "label": "Wave", "icon": "🌊" },
-            { "label": "Dolphin", "icon": "🐬" }
-          ],
-          "correct_answer": { "label": "Wave", "icon": "🌊" },
-          "distractors": [
-            { "label": "Dolphin", "icon": "🐬" },
-            { "label": "Sailboat", "icon": "⛵" }
-          ]
-        }
+        "distractors": [
+          { "label": "The hunters", "icon": "🪤" },
+          { "label": "Nobody", "icon": "🚫" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "aesop",
+      "story_title": "The Lion and the Mouse",
+      "voice_prompt": "A great lion was caught in a hunter's net. The little mouse he once let go came back and chewed the ropes until the lion was free. Tap the mouse!",
+      "interaction_target": { "label": "Mouse", "icon": "🐭", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "How did the little mouse help the lion?",
+        "correct_answer": {
+          "label": "Chewed the net",
+          "icon": "🕸️",
+          "success_voice": "Yes! A kindness you give away often comes back to you."
+        },
+        "distractors": [
+          { "label": "Roared", "icon": "🦁" },
+          { "label": "Ran away", "icon": "🏃" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "aesop",
+      "story_title": "The Tortoise and the Hare",
+      "voice_prompt": "The fast hare laughed and stopped for a nap. The slow tortoise kept walking and walking, and crossed the line first! Tap the tortoise to keep him going.",
+      "interaction_target": { "label": "Tortoise", "icon": "🐢", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "How did the slow tortoise win the race?",
+        "correct_answer": {
+          "label": "He kept going",
+          "icon": "🐢",
+          "success_voice": "Yes! Slow and steady, without stopping, wins the race."
+        },
+        "distractors": [
+          { "label": "He took a nap", "icon": "😴" },
+          { "label": "He flew", "icon": "🕊️" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "aesop",
+      "story_title": "The Bundle of Sticks",
+      "voice_prompt": "One stick snapped easily in the old man's hands. But when all the sticks were tied together, nobody could break them! Tap the sticks to try.",
+      "interaction_target": { "label": "Sticks", "icon": "🪵", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "When were the sticks too strong to break?",
+        "correct_answer": {
+          "label": "All together",
+          "icon": "🤝",
+          "success_voice": "Yes! Together we are much stronger than we are alone."
+        },
+        "distractors": [
+          { "label": "One at a time", "icon": "☝️" },
+          { "label": "Never", "icon": "🚫" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "ancient-history",
+      "story_title": "The Pyramid Builders",
+      "voice_prompt": "Long ago in Egypt, people built pyramids from stones far too heavy to carry. They rolled them along on round wooden logs! Tap a stone to move it.",
+      "interaction_target": { "label": "Stone", "icon": "🪨", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "How did they move the giant stones?",
+        "correct_answer": {
+          "label": "Rolled them on logs",
+          "icon": "🪵",
+          "success_voice": "Yes! A clever idea can move something far too heavy to lift."
+        },
+        "distractors": [
+          { "label": "Threw them", "icon": "💥" },
+          { "label": "Magic", "icon": "✨" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "ancient-history",
+      "story_title": "The Great Wall",
+      "voice_prompt": "In China, people built a wall so long it crossed mountains and rivers. They laid it one brick at a time, for many, many years. Tap a brick to help!",
+      "interaction_target": { "label": "Brick", "icon": "🧱", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "How was the very long wall built?",
+        "correct_answer": {
+          "label": "Brick by brick",
+          "icon": "🧱",
+          "success_voice": "Yes! Many hands and many days built something enormous."
+        },
+        "distractors": [
+          { "label": "In one day", "icon": "⚡" },
+          { "label": "By one person", "icon": "🧍" }
+        ]
+      }
+    },
+    {
+      "type": "story_page",
+      "topic": "chinese-wisdom",
+      "story_title": "The Farmer and the Horse",
+      "voice_prompt": "The farmer's horse ran away, and everyone said how sad. The next day it came home with two wild horses! The wise farmer only smiled. Tap the horse.",
+      "interaction_target": { "label": "Horse", "icon": "🐴", "action": "tap" },
+      "comprehension_question": {
+        "voice_prompt": "What did the wise farmer do about his news?",
+        "correct_answer": {
+          "label": "Waited to see",
+          "icon": "🤔",
+          "success_voice": "Yes! Sometimes we cannot tell if news is good or bad until later."
+        },
+        "distractors": [
+          { "label": "Cried loudly", "icon": "😭" },
+          { "label": "Ran away", "icon": "🏃" }
+        ]
+      }
+    },
+
+    {
+      "type": "social_eq",
+      "topic": "sharing",
+      "voice_prompt": "Your friend dropped his ice cream. He feels sad. What should we do to be kind?",
+      "scenario_icon": "😢",
+      "correct_answer": {
+        "label": "Share",
+        "icon": "🍦",
+        "success_voice": "That is so kind! Sharing makes our friends feel loved."
+      },
+      "distractors": [
+        { "label": "Laugh", "icon": "😂" },
+        { "label": "Walk away", "icon": "🚶" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "including-others",
+      "voice_prompt": "A new child is standing alone at the park. He looks shy. What should we do?",
+      "scenario_icon": "🧍",
+      "correct_answer": {
+        "label": "Ask him to play",
+        "icon": "🤝",
+        "success_voice": "Wonderful! Asking someone to play makes them feel welcome."
+      },
+      "distractors": [
+        { "label": "Point at him", "icon": "👉" },
+        { "label": "Run away", "icon": "🏃" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "helping",
+      "voice_prompt": "Your sister is sad because her block tower fell down. What should we do?",
+      "scenario_icon": "😔",
+      "correct_answer": {
+        "label": "Help rebuild it",
+        "icon": "🧱",
+        "success_voice": "Kind! Helping someone try again makes them feel strong."
+      },
+      "distractors": [
+        { "label": "Laugh", "icon": "😂" },
+        { "label": "Take the blocks", "icon": "🙅" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "taking-turns",
+      "voice_prompt": "One swing is left, and two friends both want it. What should we do?",
+      "scenario_icon": "🤔",
+      "correct_answer": {
+        "label": "Take turns",
+        "icon": "🔁",
+        "success_voice": "Perfect! Taking turns means everybody gets a go."
+      },
+      "distractors": [
+        { "label": "Push him away", "icon": "😠" },
+        { "label": "Keep it all day", "icon": "🙈" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "apologising",
+      "voice_prompt": "You bumped into a friend and made him drop his book. What should we do?",
+      "scenario_icon": "😟",
+      "correct_answer": {
+        "label": "Say sorry",
+        "icon": "🙏",
+        "success_voice": "Yes! Sorry is a small word that mends big feelings."
+      },
+      "distractors": [
+        { "label": "Hide", "icon": "🙈" },
+        { "label": "Blame him", "icon": "👉" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "comforting",
+      "voice_prompt": "A little child has fallen over and is crying. What should we do?",
+      "scenario_icon": "😭",
+      "correct_answer": {
+        "label": "Help him up",
+        "icon": "🤲",
+        "success_voice": "Kind! A helping hand makes a hurt feel smaller."
+      },
+      "distractors": [
+        { "label": "Keep playing", "icon": "⚽" },
+        { "label": "Laugh", "icon": "😂" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "honesty",
+      "voice_prompt": "You broke a cup by accident, and nobody saw it happen. What should we do?",
+      "scenario_icon": "😬",
+      "correct_answer": {
+        "label": "Tell the truth",
+        "icon": "💬",
+        "success_voice": "Brave! Telling the truth is kind, even when it feels hard."
+      },
+      "distractors": [
+        { "label": "Hide the pieces", "icon": "🙈" },
+        { "label": "Blame the cat", "icon": "🐱" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "patience",
+      "voice_prompt": "Grandma is busy on the phone, and you want her right now. What should we do?",
+      "scenario_icon": "⏳",
+      "correct_answer": {
+        "label": "Wait quietly",
+        "icon": "🤫",
+        "success_voice": "Well done! Waiting is hard, and doing it kindly is a big thing."
+      },
+      "distractors": [
+        { "label": "Shout loudly", "icon": "📣" },
+        { "label": "Pull her arm", "icon": "💪" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "gratitude",
+      "voice_prompt": "A friend gives you a lovely present. What should we say?",
+      "scenario_icon": "🎁",
+      "correct_answer": {
+        "label": "Thank you",
+        "icon": "💝",
+        "success_voice": "Lovely! Thank you tells someone that their kindness was noticed."
+      },
+      "distractors": [
+        { "label": "Say nothing", "icon": "🤐" },
+        { "label": "I wanted more", "icon": "😠" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "gentleness",
+      "voice_prompt": "The puppy is frightened by a loud noise. How should we touch him?",
+      "scenario_icon": "🐕",
+      "correct_answer": {
+        "label": "Very gently",
+        "icon": "🪶",
+        "success_voice": "Yes! Gentle hands help a frightened animal feel safe."
+      },
+      "distractors": [
+        { "label": "Very hard", "icon": "💥" },
+        { "label": "Not at all", "icon": "🚫" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "asking-for-help",
+      "voice_prompt": "The cup you want is on a very high shelf. What should we do?",
+      "scenario_icon": "😥",
+      "correct_answer": {
+        "label": "Ask a grown-up",
+        "icon": "🙋",
+        "success_voice": "Good thinking! Asking for help is a clever, safe thing to do."
+      },
+      "distractors": [
+        { "label": "Climb the shelf", "icon": "🧗" },
+        { "label": "Give up", "icon": "😞" }
+      ]
+    },
+    {
+      "type": "social_eq",
+      "topic": "tidying",
+      "voice_prompt": "Play time is over, and the toys are all over the floor. What now?",
+      "scenario_icon": "🧸",
+      "correct_answer": {
+        "label": "Tidy up",
+        "icon": "🧹",
+        "success_voice": "Thank you! Tidying up helps everyone find things next time."
+      },
+      "distractors": [
+        { "label": "Leave them", "icon": "🚪" },
+        { "label": "Hide them", "icon": "🛏️" }
+      ]
+    },
+
+    {
+      "type": "identify_object",
+      "topic": "trucks",
+      "voice_prompt": "Which of these is a dump truck that carries heavy rocks?",
+      "correct_answer": { "label": "Dump Truck", "icon": "🛻" },
+      "distractors": [
+        { "label": "Ambulance", "icon": "🚑" },
+        { "label": "Bicycle", "icon": "🚲" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "helpers",
+      "voice_prompt": "Which one of these carries people to the hospital very fast?",
+      "correct_answer": { "label": "Ambulance", "icon": "🚑" },
+      "distractors": [
+        { "label": "Bus", "icon": "🚌" },
+        { "label": "Sailboat", "icon": "⛵" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "deep-sea",
+      "voice_prompt": "Which one of these is the biggest animal in the whole ocean?",
+      "correct_answer": { "label": "Whale", "icon": "🐳" },
+      "distractors": [
+        { "label": "Crab", "icon": "🦀" },
+        { "label": "Bee", "icon": "🐝" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "deep-sea",
+      "voice_prompt": "Which one of these has eight wiggly arms?",
+      "correct_answer": { "label": "Octopus", "icon": "🐙" },
+      "distractors": [
+        { "label": "Turtle", "icon": "🐢" },
+        { "label": "Shell", "icon": "🐚" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "insects",
+      "voice_prompt": "Which one of these is an insect?",
+      "correct_answer": { "label": "Butterfly", "icon": "🦋" },
+      "distractors": [
+        { "label": "Car", "icon": "🚗" },
+        { "label": "Tree", "icon": "🌳" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "insects",
+      "voice_prompt": "Which little creature makes the honey we eat?",
+      "correct_answer": { "label": "Bee", "icon": "🐝" },
+      "distractors": [
+        { "label": "Snail", "icon": "🐌" },
+        { "label": "Spider", "icon": "🕷️" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "birds",
+      "voice_prompt": "Which one of these is a bird that cannot fly?",
+      "correct_answer": { "label": "Penguin", "icon": "🐧" },
+      "distractors": [
+        { "label": "Parrot", "icon": "🦜" },
+        { "label": "Bat", "icon": "🦇" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "jungle",
+      "voice_prompt": "Which one of these has a very long trunk?",
+      "correct_answer": { "label": "Elephant", "icon": "🐘" },
+      "distractors": [
+        { "label": "Zebra", "icon": "🦓" },
+        { "label": "Frog", "icon": "🐸" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "jungle",
+      "voice_prompt": "Which one of these is a big cat with black stripes?",
+      "correct_answer": { "label": "Tiger", "icon": "🐯" },
+      "distractors": [
+        { "label": "Sheep", "icon": "🐑" },
+        { "label": "Duck", "icon": "🦆" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "farm",
+      "voice_prompt": "Which one of these gives us milk?",
+      "correct_answer": { "label": "Cow", "icon": "🐄" },
+      "distractors": [
+        { "label": "Chicken", "icon": "🐔" },
+        { "label": "Tractor", "icon": "🚜" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "oceans",
+      "voice_prompt": "Which one of these holds the most water on Earth?",
+      "correct_answer": { "label": "Ocean", "icon": "🌊" },
+      "distractors": [
+        { "label": "Raindrop", "icon": "💧" },
+        { "label": "Cup", "icon": "🥤" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "mountains",
+      "voice_prompt": "Which one of these is the tallest thing of all?",
+      "correct_answer": { "label": "Mountain", "icon": "🏔️" },
+      "distractors": [
+        { "label": "Tree", "icon": "🌳" },
+        { "label": "House", "icon": "🏠" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "desert",
+      "voice_prompt": "Which one of these lives in the hot, dry desert?",
+      "correct_answer": { "label": "Camel", "icon": "🐫" },
+      "distractors": [
+        { "label": "Penguin", "icon": "🐧" },
+        { "label": "Dolphin", "icon": "🐬" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "frozen-north",
+      "voice_prompt": "Which one of these lives where it is snowy and freezing cold?",
+      "correct_answer": { "label": "Polar bear", "icon": "🐻‍❄️" },
+      "distractors": [
+        { "label": "Monkey", "icon": "🐒" },
+        { "label": "Snake", "icon": "🐍" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "our-planet",
+      "voice_prompt": "Which one of these is the planet we live on?",
+      "correct_answer": { "label": "Earth", "icon": "🌍" },
+      "distractors": [
+        { "label": "Hat", "icon": "🎩" },
+        { "label": "Drum", "icon": "🥁" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "the-sun",
+      "voice_prompt": "Which one of these gives us light and warmth every day?",
+      "correct_answer": { "label": "Sun", "icon": "☀️" },
+      "distractors": [
+        { "label": "Moon", "icon": "🌙" },
+        { "label": "Cloud", "icon": "☁️" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "weather",
+      "voice_prompt": "Which one of these keeps you dry in the rain?",
+      "correct_answer": { "label": "Umbrella", "icon": "☂️" },
+      "distractors": [
+        { "label": "Balloon", "icon": "🎈" },
+        { "label": "Spoon", "icon": "🥄" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "weather",
+      "voice_prompt": "Which one of these is cold?",
+      "correct_answer": { "label": "Snowman", "icon": "⛄" },
+      "distractors": [
+        { "label": "Fire", "icon": "🔥" },
+        { "label": "Sun", "icon": "☀️" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "growing-things",
+      "voice_prompt": "Which one of these grows down in the ground?",
+      "correct_answer": { "label": "Carrot", "icon": "🥕" },
+      "distractors": [
+        { "label": "Duck", "icon": "🦆" },
+        { "label": "Boot", "icon": "👢" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "trees",
+      "voice_prompt": "Which one of these grows high up on a tree?",
+      "correct_answer": { "label": "Apple", "icon": "🍎" },
+      "distractors": [
+        { "label": "Fish", "icon": "🐟" },
+        { "label": "Chair", "icon": "🪑" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "floating",
+      "voice_prompt": "We drop these in a pond. Which one floats on top of the water?",
+      "correct_answer": { "label": "Leaf", "icon": "🍂" },
+      "distractors": [
+        { "label": "Rock", "icon": "🪨" },
+        { "label": "Coin", "icon": "🪙" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "magnets",
+      "voice_prompt": "A magnet picks up only some things. Which one will it pick up?",
+      "correct_answer": { "label": "Metal nail", "icon": "🔩" },
+      "distractors": [
+        { "label": "Sock", "icon": "🧦" },
+        { "label": "Banana", "icon": "🍌" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "your-body",
+      "voice_prompt": "Which part of you do you use to hear a song?",
+      "correct_answer": { "label": "Ear", "icon": "👂" },
+      "distractors": [
+        { "label": "Foot", "icon": "🦶" },
+        { "label": "Nose", "icon": "👃" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "good-food",
+      "voice_prompt": "Which one of these grows in a garden and helps you grow strong?",
+      "correct_answer": { "label": "Broccoli", "icon": "🥦" },
+      "distractors": [
+        { "label": "Cake", "icon": "🍰" },
+        { "label": "Sweets", "icon": "🍬" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "living-things",
+      "voice_prompt": "Which one of these is alive?",
+      "correct_answer": { "label": "Sheep", "icon": "🐑" },
+      "distractors": [
+        { "label": "Barn", "icon": "🏠" },
+        { "label": "Bucket", "icon": "🪣" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "flying",
+      "voice_prompt": "Which one of these flies high above the clouds?",
+      "correct_answer": { "label": "Aeroplane", "icon": "✈️" },
+      "distractors": [
+        { "label": "Sailboat", "icon": "⛵" },
+        { "label": "Tractor", "icon": "🚜" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "shapes",
+      "voice_prompt": "Which one of these is a square?",
+      "correct_answer": { "label": "Square", "icon": "🟦" },
+      "distractors": [
+        { "label": "Circle", "icon": "🔵" },
+        { "label": "Triangle", "icon": "🔺" }
+      ]
+    },
+    {
+      "type": "identify_object",
+      "topic": "colours",
+      "voice_prompt": "Which one of these is yellow?",
+      "correct_answer": { "label": "Yellow circle", "icon": "🟡" },
+      "distractors": [
+        { "label": "Purple circle", "icon": "🟣" },
+        { "label": "Orange circle", "icon": "🟠" }
+      ]
+    },
+
+    {
+      "type": "sequence_logic",
+      "topic": "day-and-night",
+      "voice_prompt": "Look at the pattern. What comes next?",
+      "sequence": [
+        { "label": "Sun", "icon": "☀️" },
+        { "label": "Moon", "icon": "🌙" },
+        { "label": "Sun", "icon": "☀️" }
+      ],
+      "correct_answer": { "label": "Moon", "icon": "🌙" },
+      "distractors": [
+        { "label": "Star", "icon": "⭐" },
+        { "label": "Cloud", "icon": "☁️" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "trains",
+      "voice_prompt": "Look at the train. What comes next?",
+      "sequence": [
+        { "label": "Engine", "icon": "🚂" },
+        { "label": "Carriage", "icon": "🚃" },
+        { "label": "Engine", "icon": "🚂" }
+      ],
+      "correct_answer": { "label": "Carriage", "icon": "🚃" },
+      "distractors": [
+        { "label": "Rocket", "icon": "🚀" },
+        { "label": "Bicycle", "icon": "🚲" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "colours",
+      "voice_prompt": "Look at the colours. What comes next?",
+      "sequence": [
+        { "label": "Red circle", "icon": "🔴" },
+        { "label": "Blue circle", "icon": "🔵" },
+        { "label": "Red circle", "icon": "🔴" }
+      ],
+      "correct_answer": { "label": "Blue circle", "icon": "🔵" },
+      "distractors": [
+        { "label": "Yellow circle", "icon": "🟡" },
+        { "label": "Green circle", "icon": "🟢" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "shapes",
+      "voice_prompt": "Look at the shapes. What comes next?",
+      "sequence": [
+        { "label": "Triangle", "icon": "🔺" },
+        { "label": "Square", "icon": "🟦" },
+        { "label": "Triangle", "icon": "🔺" },
+        { "label": "Square", "icon": "🟦" }
+      ],
+      "correct_answer": { "label": "Triangle", "icon": "🔺" },
+      "distractors": [
+        { "label": "Square", "icon": "🟦" },
+        { "label": "Circle", "icon": "🔵" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "oceans",
+      "voice_prompt": "Look at the pattern. What comes next?",
+      "sequence": [
+        { "label": "Wave", "icon": "🌊" },
+        { "label": "Dolphin", "icon": "🐬" },
+        { "label": "Wave", "icon": "🌊" },
+        { "label": "Dolphin", "icon": "🐬" }
+      ],
+      "correct_answer": { "label": "Wave", "icon": "🌊" },
+      "distractors": [
+        { "label": "Dolphin", "icon": "🐬" },
+        { "label": "Sailboat", "icon": "⛵" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "rockets",
+      "voice_prompt": "Look at the pattern. What comes next?",
+      "sequence": [
+        { "label": "Rocket", "icon": "🚀" },
+        { "label": "Star", "icon": "⭐" },
+        { "label": "Rocket", "icon": "🚀" },
+        { "label": "Star", "icon": "⭐" }
+      ],
+      "correct_answer": { "label": "Rocket", "icon": "🚀" },
+      "distractors": [
+        { "label": "Star", "icon": "⭐" },
+        { "label": "Earth", "icon": "🌍" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "jungle",
+      "voice_prompt": "Look at the pattern. What comes next?",
+      "sequence": [
+        { "label": "Palm tree", "icon": "🌴" },
+        { "label": "Elephant", "icon": "🐘" },
+        { "label": "Palm tree", "icon": "🌴" },
+        { "label": "Elephant", "icon": "🐘" }
+      ],
+      "correct_answer": { "label": "Palm tree", "icon": "🌴" },
+      "distractors": [
+        { "label": "Elephant", "icon": "🐘" },
+        { "label": "Parrot", "icon": "🦜" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "garden",
+      "voice_prompt": "Look at the garden. What comes next?",
+      "sequence": [
+        { "label": "Sunflower", "icon": "🌻" },
+        { "label": "Sunflower", "icon": "🌻" },
+        { "label": "Bee", "icon": "🐝" },
+        { "label": "Sunflower", "icon": "🌻" },
+        { "label": "Sunflower", "icon": "🌻" }
+      ],
+      "correct_answer": { "label": "Bee", "icon": "🐝" },
+      "distractors": [
+        { "label": "Sunflower", "icon": "🌻" },
+        { "label": "Apple", "icon": "🍎" }
+      ]
+    },
+    {
+      "type": "sequence_logic",
+      "topic": "weather",
+      "voice_prompt": "Look at the weather. What comes next?",
+      "sequence": [
+        { "label": "Sun", "icon": "☀️" },
+        { "label": "Sun", "icon": "☀️" },
+        { "label": "Rain cloud", "icon": "🌧️" },
+        { "label": "Sun", "icon": "☀️" },
+        { "label": "Sun", "icon": "☀️" }
+      ],
+      "correct_answer": { "label": "Rain cloud", "icon": "🌧️" },
+      "distractors": [
+        { "label": "Sun", "icon": "☀️" },
+        { "label": "Rainbow", "icon": "🌈" }
       ]
     }
   ]

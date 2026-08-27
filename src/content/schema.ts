@@ -44,6 +44,7 @@ export const MAX_STORY_PROMPT_LENGTH = 260;
 export const MAX_SUCCESS_VOICE_LENGTH = 160;
 export const MAX_TITLE_LENGTH = 60;
 export const MAX_CONCEPT_LENGTH = 40;
+export const MAX_TOPIC_LENGTH = 32;
 
 export const MIN_SEQUENCE_LENGTH = 2;
 export const MAX_SEQUENCE_LENGTH = 5;
@@ -167,7 +168,28 @@ const distractorsSchema = z.array(NodeItemSchema).length(REQUIRED_DISTRACTORS);
  */
 const comprehensionDistractorsSchema = z.array(NodeItemSchema).min(1).max(REQUIRED_DISTRACTORS);
 
+/**
+ * A short, optional slug that is never worth failing a node over: it is
+ * metadata for grouping and reporting, not something a child ever sees.
+ */
+function optionalSlug(max: number) {
+  return z
+    .unknown()
+    .transform((value) => {
+      const cleaned = cleanText(value).slice(0, max);
+      return cleaned.length > 0 ? cleaned : undefined;
+    })
+    .optional();
+}
+
 /* ------------------------------------------------------------ node schemas */
+
+/**
+ * What the node is *about* - "trains", "ancient-china", "sharing". The engine
+ * uses topics to keep consecutive days from covering the same ground, and the
+ * Content Engine uses them to know what has already been taught.
+ */
+const topicField = { topic: optionalSlug(MAX_TOPIC_LENGTH) };
 
 const answerableFields = {
   voice_prompt: promptSchema,
@@ -178,12 +200,14 @@ const answerableFields = {
 /** "Which of these is a dump truck?" - general knowledge and observation. */
 export const IdentifyObjectNodeSchema = z.object({
   type: z.literal('identify_object'),
+  ...topicField,
   ...answerableFields,
 });
 
 /** A repeating pattern, with the tiles that might continue it. */
 export const SequenceLogicNodeSchema = z.object({
   type: z.literal('sequence_logic'),
+  ...topicField,
   sequence: z.array(NodeItemSchema).min(MIN_SEQUENCE_LENGTH).max(MAX_SEQUENCE_LENGTH),
   ...answerableFields,
 });
@@ -191,15 +215,8 @@ export const SequenceLogicNodeSchema = z.object({
 /** How a machine works: feed the steam engine, and hear why coal moves it. */
 export const MachineLabNodeSchema = z.object({
   type: z.literal('machine_lab'),
-  // Cosmetic metadata for the grown-ups panel. Deliberately forgiving: a
-  // missing or empty concept is not a reason to throw a good node away.
-  concept: z
-    .unknown()
-    .transform((value) => {
-      const cleaned = cleanText(value).slice(0, MAX_CONCEPT_LENGTH);
-      return cleaned.length > 0 ? cleaned : undefined;
-    })
-    .optional(),
+  ...topicField,
+  concept: optionalSlug(MAX_CONCEPT_LENGTH),
   target: NodeItemSchema,
   ...answerableFields,
 });
@@ -207,6 +224,7 @@ export const MachineLabNodeSchema = z.object({
 /** A fable, told in one page: tap to act it out, then answer for the moral. */
 export const StoryPageNodeSchema = z.object({
   type: z.literal('story_page'),
+  ...topicField,
   story_title: text(1, MAX_TITLE_LENGTH, 'story_title'),
   voice_prompt: storyPromptSchema,
   interaction_target: NodeItemSchema.extend({
@@ -222,6 +240,7 @@ export const StoryPageNodeSchema = z.object({
 /** A feelings scenario: someone is sad, and kindness is one of the tiles. */
 export const SocialEqNodeSchema = z.object({
   type: z.literal('social_eq'),
+  ...topicField,
   scenario_icon: iconSchema,
   ...answerableFields,
 });
@@ -323,6 +342,20 @@ export function nodeQuestion(node: TrajectoryNode): {
   distractors: NodeItem[];
 } {
   return node.type === 'story_page' ? node.comprehension_question : node;
+}
+
+/** The node's topic, or a fallback derived from its type. */
+export function nodeTopic(node: TrajectoryNode): string {
+  return node.topic ?? node.type;
+}
+
+/**
+ * A stable identity for a node, used to spot repeats across sessions and to
+ * merge a downloaded library with the bundled one.
+ */
+export function nodeKey(node: TrajectoryNode): string {
+  const question = nodeQuestion(node);
+  return `${node.type}:${labelKey(question.voice_prompt)}:${labelKey(question.correct_answer.label)}`;
 }
 
 /** Every tile a node puts on screen, answer first. */

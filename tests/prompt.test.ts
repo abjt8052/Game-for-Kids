@@ -5,8 +5,16 @@ import {
   CONTENT_SYSTEM_PROMPT,
   CONTENT_TEMPERATURE,
   CONTENT_USER_PROMPT,
+  LIBRARY_JSON_SCHEMA,
+  NODES_PER_UPDATE,
+  TOPICS_PER_UPDATE,
+  TOPIC_PLAN_JSON_SCHEMA,
+  TOPIC_PLAN_SYSTEM_PROMPT,
   TRAJECTORY_JSON_SCHEMA,
+  buildLibraryPrompt,
+  buildTopicPlanPrompt,
 } from '../src/content/prompt.ts';
+import { parseLibrary } from '../src/content/library.ts';
 import {
   NODES_PER_MAP,
   REQUIRED_DISTRACTORS,
@@ -143,4 +151,77 @@ test('a payload built to the schema passes validation', () => {
     result.trajectory.nodes.map((node) => node.type),
     ['machine_lab', 'story_page', 'social_eq'],
   );
+});
+
+/* ------------------------------------------------- the content update layer */
+
+test('the reasoning prompt is told what has already been covered', () => {
+  const prompt = buildTopicPlanPrompt(['trains', 'sharing', 'deep-sea']);
+  assert.ok(prompt.includes('trains, sharing, deep-sea'));
+  assert.ok(prompt.includes('do not repeat'));
+  assert.ok(prompt.includes(String(TOPICS_PER_UPDATE)));
+});
+
+test('the reasoning prompt copes with a first run', () => {
+  assert.ok(buildTopicPlanPrompt([]).includes('(nothing yet)'));
+});
+
+test('the reasoning system prompt asks for gaps across all four categories', () => {
+  for (const category of ['machine_lab', 'story_page', 'social_eq', 'identify_object']) {
+    assert.ok(TOPIC_PLAN_SYSTEM_PROMPT.includes(category), `missing ${category}`);
+  }
+  assert.ok(TOPIC_PLAN_SYSTEM_PROMPT.includes('has NOT met yet'));
+});
+
+test('the topic plan schema pins the shape of a proposal', () => {
+  const item = TOPIC_PLAN_JSON_SCHEMA.properties.topics.items;
+  assert.deepEqual([...item.required].sort(), ['category', 'slug', 'title', 'why']);
+  assert.equal(TOPIC_PLAN_JSON_SCHEMA.properties.topics.minItems, TOPICS_PER_UPDATE);
+});
+
+test('the writing prompt names each planned topic and its slug', () => {
+  const prompt = buildLibraryPrompt([
+    { slug: 'volcanoes', title: 'Volcanoes', category: 'identify_object', why: 'They erupt.' },
+    { slug: 'looms', title: 'Weaving Looms', category: 'machine_lab', why: 'They make cloth.' },
+  ]);
+  assert.ok(prompt.includes('"volcanoes" (identify_object, "Volcanoes"): They erupt.'));
+  assert.ok(prompt.includes('"looms" (machine_lab, "Weaving Looms")'));
+  assert.ok(prompt.includes('EXACTLY ONE emoji'), 'the hard rules travel with it');
+});
+
+test('the library schema requires a topic on every activity', () => {
+  assert.ok([...LIBRARY_JSON_SCHEMA.properties.nodes.items.required].includes('topic'));
+  assert.equal(LIBRARY_JSON_SCHEMA.properties.nodes.minItems, NODES_PER_UPDATE);
+});
+
+test('a batch built to the library schema is accepted by the app', () => {
+  const result = parseLibrary({
+    topics: { volcanoes: 'Volcanoes' },
+    nodes: [
+      {
+        type: 'identify_object',
+        topic: 'volcanoes',
+        voice_prompt: 'Which one of these is a volcano?',
+        concept: '',
+        target: { label: '', icon: '' },
+        scenario_icon: '',
+        story_title: '',
+        interaction_target: { label: '', icon: '', action: 'tap' },
+        comprehension_question: {
+          voice_prompt: '',
+          correct_answer: { label: '', icon: '', success_voice: '' },
+          distractors: [],
+        },
+        correct_answer: { label: 'Volcano', icon: '🌋', success_voice: 'It puffs out hot rock!' },
+        distractors: [
+          { label: 'Igloo', icon: '🛖' },
+          { label: 'Kite', icon: '🪁' },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(result.dropped, 0);
+  assert.equal(result.library.nodes.length, 1);
+  assert.equal(result.library.nodes[0]?.topic, 'volcanoes');
 });

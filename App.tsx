@@ -83,6 +83,10 @@ export default function App() {
           game={session.game}
           progress={session.progress}
           spares={spares}
+          library={session.library}
+          updating={session.updating}
+          lastUpdate={session.lastUpdate}
+          onUpdateContent={session.updateContent}
           onResetProgress={session.resetProgress}
         />
 

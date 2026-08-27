@@ -12,6 +12,8 @@
  * Endpoints:
  *   GET  /health   - liveness, plus whether a key is configured
  *   POST /content  - generate (or serve a cached) Knowledge Map
+ *   POST /update   - the reasoning layer: work out which topics the child has
+ *                    not met, then write new activities for them
  *   GET  /content  - same, for poking at it from a browser
  *
  * Two notes on the PRD's LLM settings. `temperature: 0.2` and
@@ -27,7 +29,13 @@ import Anthropic from '@anthropic-ai/sdk';
 import {
   CONTENT_SYSTEM_PROMPT,
   CONTENT_USER_PROMPT,
+  LIBRARY_JSON_SCHEMA,
+  LIBRARY_SYSTEM_PROMPT,
+  TOPIC_PLAN_JSON_SCHEMA,
+  TOPIC_PLAN_SYSTEM_PROMPT,
   TRAJECTORY_JSON_SCHEMA,
+  buildLibraryPrompt,
+  buildTopicPlanPrompt,
 } from '../src/content/prompt.ts';
 import { NODES_PER_MAP, parseTrajectory, type Trajectory } from '../src/content/schema.ts';
 
@@ -49,61 +57,162 @@ type GenerateResult =
   | { ok: true; trajectory: Trajectory; warnings: string[] }
   | { ok: false; reason: string };
 
+/**
+ * One structured-output request. Thinking is left adaptive (the default on
+ * Claude Opus 5) because both of these jobs - planning topics and writing
+ * activities for a five-year-old - benefit from the model working before it
+ * answers.
+ */
+async function askForJson(
+  system: string,
+  prompt: string,
+  schema: unknown,
+): Promise<{ ok: true; payload: unknown } | { ok: false; reason: string }> {
+  try {
+    const response = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      system,
+      messages: [{ role: 'user', content: prompt }],
+      output_config: {
+        format: { type: 'json_schema', schema: schema as Record<string, unknown> },
+      },
+      // If a safety classifier declines the request, let the server route it
+      // to another model rather than leaving a child staring at a spinner.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+    });
+
+    if (response.stop_reason === 'refusal') {
+      return { ok: false, reason: 'the model declined the request' };
+    }
+
+    const text = response.content
+      .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === 'text')
+      .map((block) => block.text)
+      .join('');
+
+    try {
+      return { ok: true, payload: JSON.parse(text) as unknown };
+    } catch {
+      return { ok: false, reason: 'the reply was not valid JSON' };
+    }
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : 'unknown error' };
+  }
+}
+
 async function generateTrajectory(): Promise<GenerateResult> {
   const problems: string[] = [];
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    try {
-      const response = await client.beta.messages.create({
-        model: MODEL,
-        max_tokens: 16000,
-        system: CONTENT_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: CONTENT_USER_PROMPT }],
-        // Structured outputs: the reply has to match the puzzle schema exactly.
-        output_config: {
-          format: {
-            type: 'json_schema',
-            schema: TRAJECTORY_JSON_SCHEMA as unknown as Record<string, unknown>,
-          },
-        },
-        // If a safety classifier declines the request, let the server route it
-        // to another model rather than leaving a child staring at a spinner.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-      });
-
-      if (response.stop_reason === 'refusal') {
-        problems.push(`attempt ${attempt}: the model declined the request`);
-        continue;
-      }
-
-      const text = response.content
-        .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === 'text')
-        .map((block) => block.text)
-        .join('');
-
-      const parsed = parseTrajectory(text);
-      if (!parsed.ok) {
-        problems.push(`attempt ${attempt}: ${parsed.reason}`);
-        continue;
-      }
-      if (parsed.trajectory.nodes.length < NODES_PER_MAP && attempt < MAX_ATTEMPTS) {
-        // The app can top a short map up from its offline content, but if the
-        // engine is being paid for, it should deliver a whole map.
-        problems.push(
-          `attempt ${attempt}: only ${parsed.trajectory.nodes.length} of ${NODES_PER_MAP} nodes survived validation - ${parsed.warnings.join('; ')}`,
-        );
-        continue;
-      }
-
-      return { ok: true, trajectory: parsed.trajectory, warnings: [...problems, ...parsed.warnings] };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'unknown error';
-      problems.push(`attempt ${attempt}: ${message}`);
+    const reply = await askForJson(
+      CONTENT_SYSTEM_PROMPT,
+      CONTENT_USER_PROMPT,
+      TRAJECTORY_JSON_SCHEMA,
+    );
+    if (!reply.ok) {
+      problems.push(`attempt ${attempt}: ${reply.reason}`);
+      continue;
     }
+
+    const parsed = parseTrajectory(reply.payload);
+    if (!parsed.ok) {
+      problems.push(`attempt ${attempt}: ${parsed.reason}`);
+      continue;
+    }
+    if (parsed.trajectory.nodes.length < NODES_PER_MAP && attempt < MAX_ATTEMPTS) {
+      // The app can top a short map up from its own library, but if the engine
+      // is being paid for, it should deliver a whole map.
+      problems.push(
+        `attempt ${attempt}: only ${parsed.trajectory.nodes.length} of ${NODES_PER_MAP} nodes survived validation - ${parsed.warnings.join('; ')}`,
+      );
+      continue;
+    }
+
+    return { ok: true, trajectory: parsed.trajectory, warnings: [...problems, ...parsed.warnings] };
   }
 
   return { ok: false, reason: problems.join('; ') || 'generation failed' };
+}
+
+type PlannedTopic = { slug: string; title: string; category: string; why: string };
+
+/**
+ * The reasoning layer behind "Update content".
+ *
+ * Stage one asks the model to look at everything the child has already covered
+ * and work out where the gaps are. Stage two writes activities for exactly
+ * those topics. Splitting it in two is the point: asked to "generate more
+ * content" in one breath, a model drifts back to trains and lions every time.
+ */
+async function generateLibraryUpdate(
+  knownTopics: readonly string[],
+): Promise<{ ok: true; payload: unknown; topics: PlannedTopic[] } | { ok: false; reason: string }> {
+  const plan = await askForJson(
+    TOPIC_PLAN_SYSTEM_PROMPT,
+    buildTopicPlanPrompt(knownTopics),
+    TOPIC_PLAN_JSON_SCHEMA,
+  );
+  if (!plan.ok) return { ok: false, reason: `topic planning failed: ${plan.reason}` };
+
+  const planned = (plan.payload as { topics?: unknown }).topics;
+  if (!Array.isArray(planned) || planned.length === 0) {
+    return { ok: false, reason: 'the topic plan was empty' };
+  }
+
+  const known = new Set(knownTopics.map((topic) => topic.toLowerCase()));
+  const topics = (planned as PlannedTopic[]).filter(
+    (topic) =>
+      typeof topic?.slug === 'string' &&
+      topic.slug.length > 0 &&
+      // Trust, but verify: a topic already covered is exactly what this call
+      // exists to avoid, so drop it rather than pay to regenerate it.
+      !known.has(topic.slug.toLowerCase()),
+  );
+
+  if (topics.length === 0) {
+    return { ok: false, reason: 'every proposed topic was already covered' };
+  }
+
+  console.log(`[update] planned topics: ${topics.map((topic) => topic.slug).join(', ')}`);
+
+  const written = await askForJson(
+    LIBRARY_SYSTEM_PROMPT,
+    buildLibraryPrompt(topics),
+    LIBRARY_JSON_SCHEMA,
+  );
+  if (!written.ok) return { ok: false, reason: `writing activities failed: ${written.reason}` };
+
+  // The app merges `topics` (slug -> friendly title) into its own map, so the
+  // new activities can name a day after themselves.
+  const titles: Record<string, string> = {};
+  for (const topic of topics) {
+    if (typeof topic.title === 'string' && topic.title.length > 0) titles[topic.slug] = topic.title;
+  }
+
+  const payload = written.payload as { nodes?: unknown };
+  return { ok: true, payload: { nodes: payload.nodes ?? [], topics: titles }, topics };
+}
+
+/** Reads a JSON request body, with a hard cap so a bad client cannot flood us. */
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+
+  for await (const chunk of request) {
+    const buffer = chunk as Buffer;
+    size += buffer.length;
+    if (size > 256 * 1024) return null;
+    chunks.push(buffer);
+  }
+
+  if (chunks.length === 0) return null;
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -172,6 +281,31 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     request.resume();
     handleContent(response).catch((error: unknown) => {
       console.error('[content] unexpected failure:', error);
+      sendJson(response, 500, { error: 'internal_error' });
+    });
+    return;
+  }
+
+  if (url.pathname === '/update' && request.method === 'POST') {
+    void (async () => {
+      const body = (await readJsonBody(request)) as { knownTopics?: unknown } | null;
+      const knownTopics = Array.isArray(body?.knownTopics)
+        ? body.knownTopics.filter((topic): topic is string => typeof topic === 'string')
+        : [];
+
+      console.log(`[update] asked for new topics beyond ${knownTopics.length} already covered`);
+      const result = await generateLibraryUpdate(knownTopics);
+
+      if (!result.ok) {
+        console.error('[update] failed:', result.reason);
+        sendJson(response, 502, { error: 'content_update_failed' });
+        return;
+      }
+
+      console.log(`[update] wrote activities for ${result.topics.length} new topics`);
+      sendJson(response, 200, result.payload);
+    })().catch((error: unknown) => {
+      console.error('[update] unexpected failure:', error);
       sendJson(response, 500, { error: 'internal_error' });
     });
     return;

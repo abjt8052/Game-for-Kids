@@ -9,6 +9,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { EngineStorage } from '../content/contentEngine.ts';
 import { parseCachedDay, parseSpares, type CachedDay } from '../content/mapCache.ts';
+import { parseLibrary, type ContentLibrary } from '../content/library.ts';
+import { parseHistory, type PlayHistory } from '../state/history.ts';
 import type { Trajectory } from '../content/schema.ts';
 import { emptyProgress, parseProgress, type Progress } from '../state/progress.ts';
 import { normaliseChildName, parseSettings, type Settings } from '../state/settings.ts';
@@ -28,6 +30,8 @@ const KEYS = {
   progress: 'dailyDiscovery.progress',
   todayMap: 'dailyDiscovery.map.today',
   spareMaps: 'dailyDiscovery.map.spares',
+  library: 'dailyDiscovery.library',
+  history: 'dailyDiscovery.history',
 } as const;
 
 async function readRaw(key: string): Promise<string | null> {
@@ -95,12 +99,36 @@ export async function saveSpareMaps(value: Trajectory[]): Promise<void> {
   await writeRaw(KEYS.spareMaps, JSON.stringify(value));
 }
 
+/**
+ * Activities downloaded by "Update content". Saved to the device so the app
+ * keeps every new activity with the network switched off.
+ */
+export async function loadLearnedLibrary(): Promise<ContentLibrary> {
+  return parseLibrary(await readRaw(KEYS.library)).library;
+}
+
+export async function saveLearnedLibrary(value: ContentLibrary): Promise<void> {
+  await writeRaw(KEYS.library, JSON.stringify({ nodes: value.nodes, topics: value.topicTitles }));
+}
+
+/** What the child has played, so the next map can go somewhere new. */
+export async function loadHistory(): Promise<PlayHistory> {
+  return parseHistory(await readRaw(KEYS.history));
+}
+
+export async function saveHistory(value: PlayHistory): Promise<void> {
+  await writeRaw(KEYS.history, JSON.stringify(value));
+}
+
 /** The storage bundle the content engine expects. */
 export const engineStorage: EngineStorage = {
   readToday: () => readRaw(KEYS.todayMap),
   writeToday: saveTodayMap,
   readSpares: () => readRaw(KEYS.spareMaps),
   writeSpares: saveSpareMaps,
+  readLibrary: () => readRaw(KEYS.library),
+  writeLibrary: saveLearnedLibrary,
+  readHistory: () => readRaw(KEYS.history),
 };
 
 /** Wipes everything. Offered in the grown-ups panel. */
