@@ -25,38 +25,38 @@ test('daysBetween counts whole days and survives junk', () => {
 });
 
 test('the first session starts a streak of one', () => {
-  const progress = recordSession(emptyProgress, { stars: 3, theme: 'Farm', at: at('2026-05-01') });
+  const progress = recordSession(emptyProgress, { stars: 3, trajectoryName: 'Farm', at: at('2026-05-01') });
   assert.equal(progress.sessionsCompleted, 1);
   assert.equal(progress.totalStars, 3);
   assert.equal(progress.streak, 1);
   assert.equal(progress.bestStreak, 1);
   assert.equal(progress.lastPlayedDay, '2026-05-01');
-  assert.equal(progress.lastTheme, 'Farm');
+  assert.equal(progress.lastTrajectory, 'Farm');
 });
 
 test('playing on consecutive days grows the streak', () => {
-  let progress = recordSession(emptyProgress, { stars: 2, theme: 'Farm', at: at('2026-05-01') });
-  progress = recordSession(progress, { stars: 3, theme: 'Space', at: at('2026-05-02') });
-  progress = recordSession(progress, { stars: 1, theme: 'Sea', at: at('2026-05-03') });
+  let progress = recordSession(emptyProgress, { stars: 2, trajectoryName: 'Farm', at: at('2026-05-01') });
+  progress = recordSession(progress, { stars: 3, trajectoryName: 'Space', at: at('2026-05-02') });
+  progress = recordSession(progress, { stars: 1, trajectoryName: 'Sea', at: at('2026-05-03') });
   assert.equal(progress.streak, 3);
   assert.equal(progress.bestStreak, 3);
   assert.equal(progress.sessionsCompleted, 3);
   assert.equal(progress.totalStars, 6);
-  assert.equal(progress.lastTheme, 'Sea');
+  assert.equal(progress.lastTrajectory, 'Sea');
 });
 
 test('a second session on the same day does not double the streak', () => {
-  let progress = recordSession(emptyProgress, { stars: 2, theme: 'Farm', at: at('2026-05-01') });
-  progress = recordSession(progress, { stars: 2, theme: 'Space', at: at('2026-05-01') });
+  let progress = recordSession(emptyProgress, { stars: 2, trajectoryName: 'Farm', at: at('2026-05-01') });
+  progress = recordSession(progress, { stars: 2, trajectoryName: 'Space', at: at('2026-05-01') });
   assert.equal(progress.streak, 1);
   assert.equal(progress.sessionsCompleted, 2, 'but it still counts as a session');
   assert.equal(progress.totalStars, 4);
 });
 
 test('a missed day resets the streak but keeps the best', () => {
-  let progress = recordSession(emptyProgress, { stars: 3, theme: 'Farm', at: at('2026-05-01') });
-  progress = recordSession(progress, { stars: 3, theme: 'Space', at: at('2026-05-02') });
-  progress = recordSession(progress, { stars: 3, theme: 'Sea', at: at('2026-05-09') });
+  let progress = recordSession(emptyProgress, { stars: 3, trajectoryName: 'Farm', at: at('2026-05-01') });
+  progress = recordSession(progress, { stars: 3, trajectoryName: 'Space', at: at('2026-05-02') });
+  progress = recordSession(progress, { stars: 3, trajectoryName: 'Sea', at: at('2026-05-09') });
   assert.equal(progress.streak, 1);
   assert.equal(progress.bestStreak, 2);
 });
@@ -64,16 +64,16 @@ test('a missed day resets the streak but keeps the best', () => {
 test('a nonsense star count cannot corrupt the total', () => {
   const progress = recordSession(emptyProgress, {
     stars: Number.NaN,
-    theme: 'Farm',
+    trajectoryName: 'Farm',
     at: at('2026-05-01'),
   });
   assert.equal(progress.totalStars, 0);
 });
 
-test('an empty theme keeps the previous one', () => {
-  let progress = recordSession(emptyProgress, { stars: 1, theme: 'Farm', at: at('2026-05-01') });
-  progress = recordSession(progress, { stars: 1, theme: '', at: at('2026-05-02') });
-  assert.equal(progress.lastTheme, 'Farm');
+test('an empty map name keeps the previous one', () => {
+  let progress = recordSession(emptyProgress, { stars: 1, trajectoryName: 'Farm', at: at('2026-05-01') });
+  progress = recordSession(progress, { stars: 1, trajectoryName: '', at: at('2026-05-02') });
+  assert.equal(progress.lastTrajectory, 'Farm');
 });
 
 test('parseProgress rebuilds anything that is not a clean record', () => {
@@ -81,12 +81,12 @@ test('parseProgress rebuilds anything that is not a clean record', () => {
   assert.deepEqual(parseProgress('not json'), emptyProgress);
   assert.deepEqual(parseProgress([1, 2, 3]), emptyProgress);
   assert.deepEqual(
-    parseProgress({ sessionsCompleted: -4, totalStars: 'lots', streak: 2.9, lastTheme: '  ' }),
+    parseProgress({ sessionsCompleted: -4, totalStars: 'lots', streak: 2.9, lastTrajectory: '  ' }),
     { ...emptyProgress, streak: 2, bestStreak: 2 },
   );
 });
 
 test('parseProgress round-trips a real record', () => {
-  const progress = recordSession(emptyProgress, { stars: 3, theme: 'Farm', at: at('2026-05-01') });
+  const progress = recordSession(emptyProgress, { stars: 3, trajectoryName: 'Farm', at: at('2026-05-01') });
   assert.deepEqual(parseProgress(JSON.stringify(progress)), progress);
 });

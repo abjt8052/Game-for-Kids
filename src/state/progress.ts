@@ -12,8 +12,8 @@ export type Progress = {
   bestStreak: number;
   /** Local calendar day of the last finished session, as YYYY-MM-DD. */
   lastPlayedDay: string | null;
-  /** Theme of the last session, so tomorrow's session picks a different one. */
-  lastTheme: string | null;
+  /** Name of the last map played, so a fresh one is picked where possible. */
+  lastTrajectory: string | null;
 };
 
 export const emptyProgress: Progress = {
@@ -22,7 +22,7 @@ export const emptyProgress: Progress = {
   streak: 0,
   bestStreak: 0,
   lastPlayedDay: null,
-  lastTheme: null,
+  lastTrajectory: null,
 };
 
 /**
@@ -46,7 +46,7 @@ export function daysBetween(from: string, to: string): number | null {
 
 export type SessionResult = {
   stars: number;
-  theme: string;
+  trajectoryName: string;
   /** Defaults to now. Injected by the tests. */
   at?: Date;
 };
@@ -74,7 +74,7 @@ export function recordSession(progress: Progress, result: SessionResult): Progre
     streak,
     bestStreak: Math.max(progress.bestStreak, streak),
     lastPlayedDay: today,
-    lastTheme: result.theme || progress.lastTheme,
+    lastTrajectory: result.trajectoryName || progress.lastTrajectory,
   };
 }
 
@@ -111,6 +111,6 @@ export function parseProgress(raw: unknown): Progress {
     streak,
     bestStreak: Math.max(streak, positiveInt(record.bestStreak)),
     lastPlayedDay: nonEmptyString(record.lastPlayedDay),
-    lastTheme: nonEmptyString(record.lastTheme),
+    lastTrajectory: nonEmptyString(record.lastTrajectory),
   };
 }

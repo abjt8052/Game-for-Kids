@@ -1,10 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { PuzzleItem } from '../content/schema.ts';
+import type { NodeItem } from '../content/schema.ts';
 import { colors, fontFamily, radius, spacing } from '../theme/tokens.ts';
 
 type SequenceStripProps = {
-  sequence: readonly PuzzleItem[];
+  sequence: readonly NodeItem[];
   /** Edge length of each card, worked out from the screen width by the caller. */
   cardSize: number;
 };

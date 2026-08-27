@@ -7,7 +7,9 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { parsePack, type PuzzlePack } from '../content/schema.ts';
+import type { EngineStorage } from '../content/contentEngine.ts';
+import { parseCachedDay, parseSpares, type CachedDay } from '../content/mapCache.ts';
+import type { Trajectory } from '../content/schema.ts';
 import { emptyProgress, parseProgress, type Progress } from '../state/progress.ts';
 import { normaliseChildName, parseSettings, type Settings } from '../state/settings.ts';
 
@@ -24,7 +26,8 @@ const KEYS = {
   childName: 'dailyDiscovery.childName',
   settings: 'dailyDiscovery.settings',
   progress: 'dailyDiscovery.progress',
-  cachedPack: 'dailyDiscovery.cachedPack',
+  todayMap: 'dailyDiscovery.map.today',
+  spareMaps: 'dailyDiscovery.map.spares',
 } as const;
 
 async function readRaw(key: string): Promise<string | null> {
@@ -70,21 +73,35 @@ export async function saveProgress(progress: Progress): Promise<void> {
   await writeRaw(KEYS.progress, JSON.stringify(progress));
 }
 
+/* ------------------------------------------------------- Knowledge Map cache */
+
 /**
- * The last pack the Content Engine returned. Replayed when the engine is
- * unreachable, so a child on a plane still gets yesterday's fresh puzzles
- * rather than the built-in ones.
+ * The map the child is playing today, pinned to a calendar day, and the queue
+ * of maps the background pre-fetch has generated ahead of time.
  */
-export async function loadCachedPack(): Promise<PuzzlePack | null> {
-  const raw = await readRaw(KEYS.cachedPack);
-  if (raw === null) return null;
-  const parsed = parsePack(raw);
-  return parsed.ok ? parsed.pack : null;
+export async function loadTodayMap(): Promise<CachedDay | null> {
+  return parseCachedDay(await readRaw(KEYS.todayMap));
 }
 
-export async function saveCachedPack(pack: PuzzlePack): Promise<void> {
-  await writeRaw(KEYS.cachedPack, JSON.stringify(pack));
+export async function saveTodayMap(value: CachedDay): Promise<void> {
+  await writeRaw(KEYS.todayMap, JSON.stringify(value));
 }
+
+export async function loadSpareMaps(): Promise<Trajectory[]> {
+  return parseSpares(await readRaw(KEYS.spareMaps));
+}
+
+export async function saveSpareMaps(value: Trajectory[]): Promise<void> {
+  await writeRaw(KEYS.spareMaps, JSON.stringify(value));
+}
+
+/** The storage bundle the content engine expects. */
+export const engineStorage: EngineStorage = {
+  readToday: () => readRaw(KEYS.todayMap),
+  writeToday: saveTodayMap,
+  readSpares: () => readRaw(KEYS.spareMaps),
+  writeSpares: saveSpareMaps,
+};
 
 /** Wipes everything. Offered in the grown-ups panel. */
 export async function clearAll(): Promise<void> {

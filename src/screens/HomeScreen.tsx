@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BouncyPressable } from '../components/BouncyPressable.tsx';
-import { speak } from '../services/speech.ts';
+import { speak } from '../services/audioController.ts';
 import {
   colors,
   emojiSize,
@@ -64,7 +64,7 @@ export function HomeScreen({
         <Text style={styles.greeting} numberOfLines={2}>
           Hi {childName}!
         </Text>
-        <Text style={styles.subtitle}>Five new puzzles are waiting.</Text>
+        <Text style={styles.subtitle}>Today&apos;s map is ready.</Text>
       </View>
 
       <BouncyPressable

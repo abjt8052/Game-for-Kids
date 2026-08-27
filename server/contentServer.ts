@@ -1,7 +1,8 @@
 /**
  * The Content Engine.
  *
- * A tiny HTTP service that asks Claude for a fresh pack of five puzzles and
+ * A tiny HTTP service that asks Claude for a fresh Knowledge Map - five nodes
+ * mixing machines, a fable, a kindness scenario and general knowledge - and
  * hands back JSON the app can play. It exists so the API key lives on a server
  * you control rather than inside a mobile bundle, where anyone with the .ipa
  * could read it.
@@ -10,7 +11,7 @@
  *
  * Endpoints:
  *   GET  /health   - liveness, plus whether a key is configured
- *   POST /content  - generate (or serve a cached) puzzle pack
+ *   POST /content  - generate (or serve a cached) Knowledge Map
  *   GET  /content  - same, for poking at it from a browser
  *
  * Two notes on the PRD's LLM settings. `temperature: 0.2` and
@@ -26,9 +27,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import {
   CONTENT_SYSTEM_PROMPT,
   CONTENT_USER_PROMPT,
-  PUZZLE_PACK_JSON_SCHEMA,
+  TRAJECTORY_JSON_SCHEMA,
 } from '../src/content/prompt.ts';
-import { PUZZLES_PER_SESSION, parsePack, type PuzzlePack } from '../src/content/schema.ts';
+import { NODES_PER_MAP, parseTrajectory, type Trajectory } from '../src/content/schema.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MODEL = process.env.CONTENT_MODEL ?? 'claude-opus-5';
@@ -42,13 +43,13 @@ const CACHE_MS = Number(process.env.CONTENT_CACHE_MS ?? 0);
 
 const client = new Anthropic();
 
-let cached: { pack: PuzzlePack; at: number } | null = null;
+let cached: { trajectory: Trajectory; at: number } | null = null;
 
 type GenerateResult =
-  | { ok: true; pack: PuzzlePack; warnings: string[] }
+  | { ok: true; trajectory: Trajectory; warnings: string[] }
   | { ok: false; reason: string };
 
-async function generatePack(): Promise<GenerateResult> {
+async function generateTrajectory(): Promise<GenerateResult> {
   const problems: string[] = [];
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
@@ -62,7 +63,7 @@ async function generatePack(): Promise<GenerateResult> {
         output_config: {
           format: {
             type: 'json_schema',
-            schema: PUZZLE_PACK_JSON_SCHEMA as unknown as Record<string, unknown>,
+            schema: TRAJECTORY_JSON_SCHEMA as unknown as Record<string, unknown>,
           },
         },
         // If a safety classifier declines the request, let the server route it
@@ -81,21 +82,21 @@ async function generatePack(): Promise<GenerateResult> {
         .map((block) => block.text)
         .join('');
 
-      const parsed = parsePack(text);
+      const parsed = parseTrajectory(text);
       if (!parsed.ok) {
         problems.push(`attempt ${attempt}: ${parsed.reason}`);
         continue;
       }
-      if (parsed.pack.puzzles.length < PUZZLES_PER_SESSION && attempt < MAX_ATTEMPTS) {
-        // The app can top a short pack up from its offline content, but if the
-        // engine is being paid for, it should deliver a whole session.
+      if (parsed.trajectory.nodes.length < NODES_PER_MAP && attempt < MAX_ATTEMPTS) {
+        // The app can top a short map up from its offline content, but if the
+        // engine is being paid for, it should deliver a whole map.
         problems.push(
-          `attempt ${attempt}: only ${parsed.pack.puzzles.length} of ${PUZZLES_PER_SESSION} puzzles were usable`,
+          `attempt ${attempt}: only ${parsed.trajectory.nodes.length} of ${NODES_PER_MAP} nodes survived validation - ${parsed.warnings.join('; ')}`,
         );
         continue;
       }
 
-      return { ok: true, pack: parsed.pack, warnings: [...problems, ...parsed.warnings] };
+      return { ok: true, trajectory: parsed.trajectory, warnings: [...problems, ...parsed.warnings] };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'unknown error';
       problems.push(`attempt ${attempt}: ${message}`);
@@ -122,11 +123,11 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 
 async function handleContent(response: ServerResponse): Promise<void> {
   if (cached && CACHE_MS > 0 && Date.now() - cached.at < CACHE_MS) {
-    sendJson(response, 200, cached.pack);
+    sendJson(response, 200, cached.trajectory);
     return;
   }
 
-  const result = await generatePack();
+  const result = await generateTrajectory();
 
   if (!result.ok) {
     // Deliberately vague to the client and detailed in the log: the app treats
@@ -141,9 +142,11 @@ async function handleContent(response: ServerResponse): Promise<void> {
     console.warn('[content] recovered with warnings:', result.warnings.join('; '));
   }
 
-  cached = { pack: result.pack, at: Date.now() };
-  console.log(`[content] served "${result.pack.theme}" (${result.pack.puzzles.length} puzzles)`);
-  sendJson(response, 200, result.pack);
+  cached = { trajectory: result.trajectory, at: Date.now() };
+  console.log(
+    `[content] served "${result.trajectory.trajectory_name}" (${result.trajectory.nodes.length} nodes)`,
+  );
+  sendJson(response, 200, result.trajectory);
 }
 
 function hasCredentials(): boolean {

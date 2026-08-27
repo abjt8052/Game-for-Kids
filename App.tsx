@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadingOverlay } from './src/components/LoadingOverlay.tsx';
 import { GrownUpsModal } from './src/screens/GrownUpsModal.tsx';
 import { HomeScreen } from './src/screens/HomeScreen.tsx';
-import { PuzzleScreen } from './src/screens/PuzzleScreen.tsx';
+import { MapScreen } from './src/screens/MapScreen.tsx';
 import { RewardScreen } from './src/screens/RewardScreen.tsx';
+import { loadSpareMaps } from './src/services/storage.ts';
 import { useDailySession } from './src/state/useDailySession.ts';
 import { colors } from './src/theme/tokens.ts';
 
@@ -20,6 +22,20 @@ import { colors } from './src/theme/tokens.ts';
 export default function App() {
   const session = useDailySession();
   const [grownUpsOpen, setGrownUpsOpen] = useState(false);
+  const [spares, setSpares] = useState(0);
+
+  // Only a grown-up ever sees the pre-fetch queue, so it is only counted when
+  // the sheet opens.
+  useEffect(() => {
+    if (!grownUpsOpen) return;
+    let cancelled = false;
+    void loadSpareMaps().then((maps) => {
+      if (!cancelled) setSpares(maps.length);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [grownUpsOpen, session.game.eventId]);
 
   return (
     <SafeAreaProvider>
@@ -31,15 +47,16 @@ export default function App() {
               childName={session.childName}
               progress={session.progress}
               ready={session.ready}
-              onPlay={session.startSession}
+              onPlay={session.startDay}
               onOpenGrownUps={() => setGrownUpsOpen(true)}
             />
           ) : null}
 
           {session.phase === 'playing' ? (
-            <PuzzleScreen
+            <MapScreen
               game={session.game}
               onAnswer={session.answer}
+              onInteract={session.interact}
               onQuit={session.goHome}
             />
           ) : null}
@@ -50,7 +67,7 @@ export default function App() {
               stars={session.stars}
               progress={session.progress}
               childName={session.childName}
-              onPlayAgain={session.startSession}
+              onSurprise={session.surpriseMe}
               onHome={session.goHome}
             />
           ) : null}
@@ -65,8 +82,11 @@ export default function App() {
           onSettingsChange={session.updateSettings}
           game={session.game}
           progress={session.progress}
+          spares={spares}
           onResetProgress={session.resetProgress}
         />
+
+        <LoadingOverlay visible={session.busy} message={session.busyMessage} />
       </SafeAreaView>
     </SafeAreaProvider>
   );

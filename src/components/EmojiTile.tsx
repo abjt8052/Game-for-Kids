@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { countEmojiUnits, type PuzzleItem } from '../content/schema.ts';
+import { countEmojiUnits, type NodeItem } from '../content/schema.ts';
 import {
   colors,
   durations,
@@ -26,7 +26,7 @@ import { BouncyPressable } from './BouncyPressable.tsx';
 export type TileState = 'idle' | 'wrong' | 'correct';
 
 type EmojiTileProps = {
-  item: PuzzleItem;
+  item: NodeItem;
   onPress: () => void;
   state: TileState;
   /** Edge length of the card, worked out from the screen width by the caller. */

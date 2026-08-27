@@ -1,29 +1,35 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { CONTENT_API_URL, CONTENT_TIMEOUT_MS } from '../config.ts';
-import { loadSession } from '../content/contentEngine.ts';
 import {
-  loadCachedPack,
+  openDailyMap,
+  prefetchNextMap,
+  requestSurpriseMap,
+  type DailyMap,
+} from '../content/contentEngine.ts';
+import {
+  engineStorage,
   loadChildName,
   loadProgress,
   loadSettings,
-  saveCachedPack,
+  loadSpareMaps,
   saveChildName,
   saveProgress,
   saveSettings,
 } from '../services/storage.ts';
 import { playNudge, playSuccess, prepareAudio, setSoundEnabled } from '../services/sound.ts';
-import { setVoiceEnabled, speak, stopSpeaking } from '../services/speech.ts';
+import { setVoiceEnabled, speak, stopSpeaking } from '../services/audioController.ts';
 import { durations } from '../theme/tokens.ts';
 import { hashString } from '../utils/random.ts';
 import {
+  activePrompt,
   currentView,
   earnedStars,
   gameReducer,
   initialGameState,
   type GameState,
 } from './gameReducer.ts';
-import { emptyProgress, recordSession, type Progress } from './progress.ts';
+import { dayKey, emptyProgress, recordSession, type Progress } from './progress.ts';
 import { DEFAULT_CHILD_NAME, defaultSettings, type Settings } from './settings.ts';
 
 /** Which screen is on top. Deliberately not a router: three screens, one state. */
@@ -31,18 +37,27 @@ export type Phase = 'home' | 'playing' | 'reward';
 
 const PRAISE = ['Yes!', 'You got it!', 'Well done!', 'That is right!', 'Brilliant!'];
 const TRY_AGAIN = "Let's try another one!";
+const SURPRISE_MESSAGE = 'Finding something new…';
+
+/** How long to let the app settle before generating tomorrow's map. */
+const PREFETCH_DELAY_MS = 2500;
 
 export type DailySession = {
   phase: Phase;
   /** False until the stored name, settings and progress have been read. */
   ready: boolean;
+  /** True while a surprise map is being generated and the UI is blocked. */
+  busy: boolean;
+  busyMessage: string;
   childName: string;
   settings: Settings;
   progress: Progress;
   game: GameState;
   stars: 1 | 2 | 3;
-  startSession: () => void;
+  startDay: () => void;
+  surpriseMe: () => void;
   answer: (key: string) => void;
+  interact: () => void;
   goHome: () => void;
   updateName: (name: string) => void;
   updateSettings: (settings: Settings) => void;
@@ -50,21 +65,24 @@ export type DailySession = {
 };
 
 /**
- * The one hook the screens talk to. It owns the session lifecycle and wires the
+ * The one hook the screens talk to. It owns the map lifecycle and wires the
  * reducer's state changes to the things a child actually perceives: speech,
- * sound, haptics and the pause before the next puzzle.
+ * sound, haptics, and the pause before the next node.
  */
 export function useDailySession(): DailySession {
   const [phase, setPhase] = useState<Phase>('home');
   const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [childName, setChildName] = useState(DEFAULT_CHILD_NAME);
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [progress, setProgress] = useState<Progress>(emptyProgress);
   const [game, dispatch] = useReducer(gameReducer, initialGameState);
 
   const mounted = useRef(true);
-  /** Guards against a slow session load landing after the child went home. */
+  /** Guards against a slow load landing after the child has moved on. */
   const sessionToken = useRef(0);
+  /** Stops two pre-fetches racing each other for the same spare slot. */
+  const prefetching = useRef(false);
   const gameRef = useRef(game);
   const nameRef = useRef(childName);
   const progressRef = useRef(progress);
@@ -80,6 +98,38 @@ export function useDailySession(): DailySession {
       stopSpeaking();
     };
   }, []);
+
+  const engineOptions = useCallback(
+    (seedSuffix: string) => ({
+      day: dayKey(new Date()),
+      seed: hashString(`${Date.now()}:${Math.random()}:${seedSuffix}`),
+      endpoint: CONTENT_API_URL,
+      timeoutMs: CONTENT_TIMEOUT_MS,
+      storage: engineStorage,
+      avoidName: progressRef.current.lastTrajectory ?? undefined,
+    }),
+    [],
+  );
+
+  /**
+   * Generates tomorrow's map in the background, once the app has settled.
+   * No-ops when a map is already waiting, so calling it more often than needed
+   * costs nothing.
+   */
+  const schedulePrefetch = useCallback(() => {
+    if (prefetching.current) return;
+    prefetching.current = true;
+
+    setTimeout(() => {
+      if (!mounted.current) {
+        prefetching.current = false;
+        return;
+      }
+      void prefetchNextMap(engineOptions('tomorrow')).finally(() => {
+        prefetching.current = false;
+      });
+    }, PREFETCH_DELAY_MS);
+  }, [engineOptions]);
 
   // Load everything the app remembers, once, before the home screen greets anyone.
   useEffect(() => {
@@ -100,6 +150,10 @@ export function useDailySession(): DailySession {
       setVoiceEnabled(storedSettings.voiceEnabled);
       setSoundEnabled(storedSettings.soundEnabled);
       setReady(true);
+
+      // The PRD's pre-fetch: on open, quietly generate tomorrow's map. It runs
+      // whether or not the child taps Play, and it is never awaited by the UI.
+      schedulePrefetch();
     })();
 
     return () => {
@@ -107,7 +161,17 @@ export function useDailySession(): DailySession {
     };
   }, []);
 
-  const startSession = useCallback(() => {
+  /** Hands the loaded map to the reducer, unless the child has moved on. */
+  const present = useCallback((map: DailyMap, token: number) => {
+    if (!mounted.current || sessionToken.current !== token) return;
+    dispatch({ type: 'session_ready', map, seed: hashString(map.trajectory.trajectory_name) });
+  }, []);
+
+  /**
+   * Opens today's map. Resolved entirely on-device, so this never waits on the
+   * network - then tomorrow's map is generated quietly in the background.
+   */
+  const startDay = useCallback(() => {
     const token = sessionToken.current + 1;
     sessionToken.current = token;
 
@@ -115,31 +179,57 @@ export function useDailySession(): DailySession {
     dispatch({ type: 'session_loading' });
     setPhase('playing');
 
-    const seed = hashString(`${Date.now()}:${Math.random()}`);
+    void (async () => {
+      present(await openDailyMap(engineOptions('today')), token);
+    })();
+  }, [engineOptions, present]);
+
+  /**
+   * One more map. A pre-generated one plays instantly; only an empty queue
+   * reaches the network, and only then does the blocking overlay appear.
+   */
+  const surpriseMe = useCallback(() => {
+    const token = sessionToken.current + 1;
+    sessionToken.current = token;
+
+    stopSpeaking();
 
     void (async () => {
-      const session = await loadSession({
-        endpoint: CONTENT_API_URL,
-        timeoutMs: CONTENT_TIMEOUT_MS,
-        seed,
-        lastTheme: progressRef.current.lastTheme ?? undefined,
-        readCache: loadCachedPack,
-        writeCache: saveCachedPack,
-      });
+      const spares = await loadSpareMaps();
+      const needsFetch = spares.length === 0 && CONTENT_API_URL.length > 0;
 
-      // A session that finished loading after the child left is thrown away.
-      if (!mounted.current || sessionToken.current !== token) return;
-      dispatch({ type: 'session_ready', session, seed });
+      if (needsFetch && mounted.current) {
+        setBusy(true);
+        speak(SURPRISE_MESSAGE);
+      }
+
+      const map = await requestSurpriseMap(engineOptions('surprise'));
+
+      if (!mounted.current) return;
+      setBusy(false);
+      if (sessionToken.current !== token) return;
+
+      dispatch({ type: 'session_loading' });
+      setPhase('playing');
+      present(map, token);
+
+      // A surprise usually drains the queue, so start refilling it.
+      schedulePrefetch();
     })();
-  }, []);
+  }, [engineOptions, present, schedulePrefetch]);
 
   const answer = useCallback((key: string) => {
     dispatch({ type: 'answer', key });
   }, []);
 
+  const interact = useCallback(() => {
+    dispatch({ type: 'interact' });
+  }, []);
+
   const goHome = useCallback(() => {
     sessionToken.current += 1;
     stopSpeaking();
+    setBusy(false);
     dispatch({ type: 'restart' });
     setPhase('home');
   }, []);
@@ -164,13 +254,13 @@ export function useDailySession(): DailySession {
     void saveProgress(emptyProgress);
   }, []);
 
-  // Auto-read: the prompt is spoken the moment a puzzle appears.
+  // Auto-read: the prompt is spoken the moment a node appears, and again when a
+  // fable turns into its question.
   useEffect(() => {
     if (game.status !== 'asking') return;
-    const view = currentView(gameRef.current);
-    if (!view) return;
-    speak(view.puzzle.voice_prompt);
-  }, [game.status, game.index, game.views.length]);
+    const line = activePrompt(gameRef.current);
+    if (line) speak(line);
+  }, [game.status, game.index, game.phase, game.views.length]);
 
   // Feedback for the tap that just happened. `eventId` changes on every answer,
   // so two wrong taps in a row both get their own boop.
@@ -184,31 +274,62 @@ export function useDailySession(): DailySession {
     }
 
     playSuccess();
-    const praise = PRAISE[game.solved % PRAISE.length] ?? PRAISE[0] ?? 'Yes!';
-    speak(praise);
 
-    // Hold on the celebration, then move on by itself: nothing here asks a
-    // pre-literate child to find and press "next".
-    const timer = setTimeout(() => {
-      if (!mounted.current) return;
+    // A node that explains itself gets to finish explaining. The floor keeps
+    // the confetti on screen; the ceiling means a silent or stuck speech engine
+    // can never strand the child here.
+    const praise = PRAISE[game.solved % PRAISE.length] ?? 'Yes!';
+    const line = game.successVoice ? `${praise} ${game.successVoice}` : praise;
+
+    let done = false;
+    let spoken = false;
+    let floorPassed = false;
+
+    const advance = () => {
+      if (done || !mounted.current) return;
+      done = true;
       dispatch({ type: 'advance' });
+    };
+    const advanceWhenReady = () => {
+      if (spoken && floorPassed) advance();
+    };
+
+    const floorTimer = setTimeout(() => {
+      floorPassed = true;
+      advanceWhenReady();
     }, durations.advanceDelay);
+    const ceilingTimer = setTimeout(advance, durations.celebrateMax);
 
-    return () => clearTimeout(timer);
-  }, [game.eventId, game.lastResult, game.solved]);
+    // `speak` returns false when nothing will be spoken - muted, or no voice on
+    // the device - in which case there is no `onSettled` to wait for.
+    spoken = !speak(line, {
+      onSettled: () => {
+        spoken = true;
+        advanceWhenReady();
+      },
+    });
 
-  // The session is over: bank the stars and move to the reward screen.
+    return () => {
+      clearTimeout(floorTimer);
+      clearTimeout(ceilingTimer);
+    };
+  }, [game.eventId, game.lastResult, game.solved, game.successVoice]);
+
+  // The map is finished: bank the stars and move to the reward screen.
   useEffect(() => {
     if (game.status !== 'finished') return;
 
     const finished = gameRef.current;
     const stars = earnedStars(finished);
-    const next = recordSession(progressRef.current, { stars, theme: finished.theme });
+    const next = recordSession(progressRef.current, {
+      stars,
+      trajectoryName: finished.trajectoryName,
+    });
 
     setProgress(next);
     void saveProgress(next);
     setPhase('reward');
-    speak(`Amazing work, ${nameRef.current}! You finished all five.`);
+    speak(`Amazing work, ${nameRef.current}! You finished the whole map.`);
   }, [game.status]);
 
   const stars = useMemo(() => earnedStars(game), [game]);
@@ -216,16 +337,23 @@ export function useDailySession(): DailySession {
   return {
     phase,
     ready,
+    busy,
+    busyMessage: SURPRISE_MESSAGE,
     childName,
     settings,
     progress,
     game,
     stars,
-    startSession,
+    startDay,
+    surpriseMe,
     answer,
+    interact,
     goHome,
     updateName,
     updateSettings,
     resetProgress,
   };
 }
+
+/** Re-exported so screens do not need to reach into the reducer. */
+export { currentView };

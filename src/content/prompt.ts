@@ -8,77 +8,161 @@
 
 /**
  * The system prompt, verbatim from the PRD. Do not paraphrase it - the wording
- * is what keeps generated puzzles inside a four-year-old's world.
+ * is what keeps a generated map inside a five-year-old's world, and what makes
+ * every map carry machines, a fable, a kindness scenario and some general
+ * knowledge rather than five variations on one idea.
  */
 export const CONTENT_SYSTEM_PROMPT =
-  'You are an expert early-childhood educator. Generate 5 visual puzzles for a ' +
-  '5-year-old covering patterns, living things, and object identification. Pick a fun, ' +
-  'random theme (e.g., Farm, Space, Colors). Output strictly in JSON matching the exact ' +
-  "provided schema. Use high-quality single emojis for the 'icon' fields.";
+  'You are an expert Montessori educator. Generate a JSON \'trajectory\' of 5 interactive ' +
+  'nodes for a 5-year-old. You MUST include a mix of these exact categories: 1. Machine Lab ' +
+  '(how trains, trucks, planes, or spacecraft work), 2. Story Page (a short interactive fable ' +
+  'from Panchatantra, ancient history, or Chinese philosophy with a moral), 3. Social EQ (a ' +
+  'scenario teaching kindness, sharing, or empathy), and 4. General Knowledge (geography, ' +
+  'countries, or science). Output strictly matching the provided JSON schema using single ' +
+  'emojis for visuals.';
 
 /**
  * Notes that travel with the request rather than being folded into the system
- * prompt, so the PRD's wording above stays untouched.
+ * prompt, so the PRD's wording above stays untouched. Every rule here is one
+ * the Zod schema enforces on arrival - saying them twice is cheaper than
+ * throwing a map away.
  */
 export const CONTENT_USER_PROMPT = [
-  "Generate today's set of 5 puzzles.",
+  "Generate today's trajectory of 5 nodes.",
   '',
-  'Rules:',
-  '- "type" is either "identify_object" or "sequence_logic".',
-  '- For "identify_object", set "sequence" to an empty array.',
-  '- For "sequence_logic", "sequence" holds 3 to 5 items that form an obvious repeating pattern,',
-  '  and "correct_answer" is the item that continues it.',
-  '- "voice_prompt" is one short spoken sentence, at most 12 words, that a child hears read aloud.',
-  '  It must never refer to reading, colours of the tiles, or on-screen text.',
-  '- Every "icon" is emoji only - no letters, digits or punctuation.',
-  '- Give exactly 2 distractors. They must be clearly wrong, and never a synonym of the answer.',
-  '- Include at least one counting puzzle (repeat one emoji, e.g. "icon": "🍎🍎🍎").',
+  'Node types, mapped to the categories:',
+  '- "machine_lab" for Machine Lab. Give "target" (the machine) and a "concept" slug.',
+  '- "story_page" for Story Page. Give "story_title", the fable in "voice_prompt", one',
+  '  "interaction_target" the child taps to act it out, and a "comprehension_question".',
+  '- "social_eq" for Social EQ. Give a "scenario_icon" showing the feeling.',
+  '- "identify_object" for General Knowledge.',
+  '',
+  'Hard rules - a node breaking any of these is thrown away:',
+  '- Every "icon" and "scenario_icon" is EXACTLY ONE emoji. No letters, digits or punctuation.',
+  '- "distractors" holds EXACTLY 2 items, except inside "comprehension_question" where 1 or 2',
+  '  are allowed. They must be clearly wrong and never a synonym or repeated emoji of the answer.',
+  '- "voice_prompt" is spoken aloud to a child who cannot read: at most 20 words, and never a',
+  '  reference to reading, tile colours, or on-screen text. A story_page may use up to 40 words.',
+  '- Give "correct_answer.success_voice" on machine_lab, story_page and social_eq nodes: one',
+  '  short sentence explaining WHY the answer is right.',
+  '- "labels" are at most 24 characters.',
+  '',
+  'The schema lists every field on every node so the shape is uniform. Fill the fields that do',
+  'not apply to a node with empty strings (and "distractors": [] where it does not apply); they',
+  'are ignored on arrival. Never invent filler content for them.',
 ].join('\n');
 
 /**
  * Sampling temperature from the PRD. Only providers that still accept a
  * temperature use it - current Claude models reject the parameter outright.
  */
-export const CONTENT_TEMPERATURE = 0.2;
+export const CONTENT_TEMPERATURE = 0.3;
 
 const ITEM_SCHEMA = {
   type: 'object',
   properties: {
     label: { type: 'string', description: 'The English word for the emoji, e.g. "Butterfly".' },
-    icon: { type: 'string', description: 'One emoji (or the same emoji repeated for counting).' },
+    icon: { type: 'string', description: 'Exactly one emoji.' },
   },
   required: ['label', 'icon'],
   additionalProperties: false,
 } as const;
 
-/** JSON Schema handed to the model as a structured-output format. */
-export const PUZZLE_PACK_JSON_SCHEMA = {
+const ANSWER_SCHEMA = {
   type: 'object',
   properties: {
-    theme: { type: 'string', description: 'The fun theme tying the five puzzles together.' },
-    puzzles: {
+    label: { type: 'string' },
+    icon: { type: 'string', description: 'Exactly one emoji.' },
+    success_voice: {
+      type: 'string',
+      description: 'One short sentence explaining why this answer is right.',
+    },
+  },
+  required: ['label', 'icon', 'success_voice'],
+  additionalProperties: false,
+} as const;
+
+const DISTRACTORS_SCHEMA = {
+  type: 'array',
+  minItems: 2,
+  maxItems: 2,
+  items: ITEM_SCHEMA,
+} as const;
+
+/** JSON Schema handed to the model as a structured-output format. */
+export const TRAJECTORY_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    trajectory_name: {
+      type: 'string',
+      description: 'A short, warm name tying the five nodes together.',
+    },
+    nodes: {
       type: 'array',
       minItems: 5,
       maxItems: 5,
       items: {
         type: 'object',
         properties: {
-          type: { type: 'string', enum: ['identify_object', 'sequence_logic'] },
-          voice_prompt: { type: 'string' },
-          sequence: {
-            type: 'array',
-            maxItems: 5,
-            items: ITEM_SCHEMA,
-            description: 'The pattern so far. Empty for identify_object puzzles.',
+          type: {
+            type: 'string',
+            enum: ['machine_lab', 'story_page', 'social_eq', 'identify_object'],
           },
-          correct_answer: ITEM_SCHEMA,
-          distractors: { type: 'array', minItems: 2, maxItems: 3, items: ITEM_SCHEMA },
+          voice_prompt: { type: 'string' },
+          concept: {
+            type: 'string',
+            description: 'machine_lab only: a slug such as "fuel_and_energy". Otherwise "".',
+          },
+          target: {
+            ...ITEM_SCHEMA,
+            description: 'machine_lab only: the machine being worked on.',
+          },
+          scenario_icon: {
+            type: 'string',
+            description: 'social_eq only: one emoji showing the feeling. Otherwise "".',
+          },
+          story_title: { type: 'string', description: 'story_page only. Otherwise "".' },
+          interaction_target: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              icon: { type: 'string' },
+              action: { type: 'string', enum: ['tap'] },
+            },
+            required: ['label', 'icon', 'action'],
+            additionalProperties: false,
+            description: 'story_page only: the thing the child taps to act out the fable.',
+          },
+          comprehension_question: {
+            type: 'object',
+            properties: {
+              voice_prompt: { type: 'string' },
+              correct_answer: ANSWER_SCHEMA,
+              distractors: { type: 'array', minItems: 1, maxItems: 2, items: ITEM_SCHEMA },
+            },
+            required: ['voice_prompt', 'correct_answer', 'distractors'],
+            additionalProperties: false,
+            description: 'story_page only: what the child is asked after the fable.',
+          },
+          correct_answer: ANSWER_SCHEMA,
+          distractors: DISTRACTORS_SCHEMA,
         },
-        required: ['type', 'voice_prompt', 'sequence', 'correct_answer', 'distractors'],
+        required: [
+          'type',
+          'voice_prompt',
+          'concept',
+          'target',
+          'scenario_icon',
+          'story_title',
+          'interaction_target',
+          'comprehension_question',
+          'correct_answer',
+          'distractors',
+        ],
         additionalProperties: false,
       },
     },
   },
-  required: ['theme', 'puzzles'],
+  required: ['trajectory_name', 'nodes'],
   additionalProperties: false,
 } as const;

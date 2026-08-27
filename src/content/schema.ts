@@ -1,122 +1,97 @@
 /**
- * The puzzle payload contract, plus the validator that everything - bundled
- * offline content and LLM output alike - has to pass before a child sees it.
+ * The Knowledge Map contract, expressed as Zod schemas.
  *
- * This module is deliberately dependency-free (no React, no React Native, no
- * Node built-ins) so the exact same validation runs inside the app, inside the
- * content server, and inside the unit tests.
+ * Everything that reaches a child - the bundled `fallbackData.json`, whatever
+ * the LLM returns, and whatever is sitting in the device cache from an older
+ * build - is parsed through here first. Zod is the gate the PRD asks for; the
+ * wrapper functions around it are what keep a bad payload from becoming a
+ * broken screen.
  *
- * The guiding rule: never throw, never trust. Anything malformed is dropped and
- * reported, and the caller tops the session back up from offline content.
+ * Two rules govern this file:
+ *
+ *  1. It is dependency-free apart from Zod - no React, no React Native, no Node
+ *     built-ins - so the identical validation runs in the app, in the content
+ *     server, and in the unit tests.
+ *  2. Nothing throws. A malformed node is dropped and reported; the caller tops
+ *     the map back up from the bundled fallback.
+ *
+ * Layout stability is enforced, not hoped for: every answerable node offers
+ * exactly one correct answer and exactly two distractors (three tiles, always),
+ * and every icon is exactly one emoji.
  */
+import { z } from 'zod';
 
-/** A single emoji plus the word it stands for. Emoji are the app's only art. */
-export type PuzzleItem = {
-  label: string;
-  icon: string;
-};
+/* ------------------------------------------------------------------ limits */
 
-export type PuzzleType = 'identify_object' | 'sequence_logic';
+/** How many nodes make up one daily map. */
+export const NODES_PER_MAP = 5;
 
-export type IdentifyObjectPuzzle = {
-  type: 'identify_object';
-  voice_prompt: string;
-  correct_answer: PuzzleItem;
-  distractors: PuzzleItem[];
-};
+/**
+ * Exactly two wrong tiles, per the PRD. Three tiles is a layout the screen can
+ * guarantee at any size, which is the whole point of pinning it.
+ */
+export const REQUIRED_DISTRACTORS = 2;
+export const MAX_OPTIONS = REQUIRED_DISTRACTORS + 1;
 
-export type SequenceLogicPuzzle = {
-  type: 'sequence_logic';
-  voice_prompt: string;
-  sequence: PuzzleItem[];
-  correct_answer: PuzzleItem;
-  distractors: PuzzleItem[];
-};
+/** Icons are a single emoji. Anything longer is text, or clutter. */
+export const MAX_ICON_UNITS = 1;
 
-export type Puzzle = IdentifyObjectPuzzle | SequenceLogicPuzzle;
-
-export type PuzzlePack = {
-  theme: string;
-  puzzles: Puzzle[];
-};
-
-export type PackParseSuccess = {
-  ok: true;
-  pack: PuzzlePack;
-  /** How many puzzles were thrown away for being malformed. */
-  dropped: number;
-  warnings: string[];
-};
-
-export type PackParseFailure = {
-  ok: false;
-  reason: string;
-};
-
-export type PackParseResult = PackParseSuccess | PackParseFailure;
-
-/** How many puzzles make up one play session. */
-export const PUZZLES_PER_SESSION = 5;
-
-/** One correct answer plus at most three distractors: four tiles, two rows. */
-export const MAX_OPTIONS = 4;
-export const MAX_DISTRACTORS = MAX_OPTIONS - 1;
+export const MAX_LABEL_LENGTH = 24;
+export const MIN_PROMPT_LENGTH = 4;
+export const MAX_PROMPT_LENGTH = 160;
+/** A fable needs room to be told; a question does not. */
+export const MAX_STORY_PROMPT_LENGTH = 260;
+export const MAX_SUCCESS_VOICE_LENGTH = 160;
+export const MAX_TITLE_LENGTH = 60;
+export const MAX_CONCEPT_LENGTH = 40;
 
 export const MIN_SEQUENCE_LENGTH = 2;
 export const MAX_SEQUENCE_LENGTH = 5;
 
-/** Emoji-per-icon ceiling. More than one is only for counting puzzles. */
-export const MAX_ICON_UNITS = 4;
+export const DEFAULT_TRAJECTORY_NAME = "Today's Discovery";
 
-export const MAX_LABEL_LENGTH = 24;
-export const MAX_PROMPT_LENGTH = 160;
-export const MIN_PROMPT_LENGTH = 4;
-export const MAX_THEME_LENGTH = 40;
+/* ------------------------------------------------------------- text tidying */
 
-export const DEFAULT_THEME = 'Discovery Time';
-
-const PUZZLE_TYPES: readonly PuzzleType[] = ['identify_object', 'sequence_logic'];
-
-const CONTROL_CHAR_GLOBAL = /[\u0000-\u001f\u007f-\u009f]/g;
-const CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f]/;
+// Built from a string rather than a literal so no raw control characters are
+// ever typed into this file.
+const CONTROL_CHARS = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f]', 'g');
+const CONTROL_CHAR = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f]');
 const WHITESPACE_RUN = /\s+/g;
 const HAS_LETTER = /\p{L}/u;
 const ASCII_TEXT = /[A-Za-z0-9]/;
 const NON_ALPHANUMERIC = /[^\p{L}\p{N}]/gu;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Strips control characters and collapses runs of whitespace. */
+export function cleanText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(CONTROL_CHARS, ' ').replace(WHITESPACE_RUN, ' ').trim();
 }
 
-function cleanText(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return value.replace(CONTROL_CHAR_GLOBAL, ' ').replace(WHITESPACE_RUN, ' ').trim();
+/** Case- and punctuation-insensitive key used to spot duplicate answers. */
+export function labelKey(label: string): string {
+  return label.trim().toLowerCase().normalize('NFKD').replace(NON_ALPHANUMERIC, '');
 }
 
 /**
- * Counts how many emoji an icon string holds, treating ZWJ sequences, skin-tone
- * modifiers and variation selectors as part of the emoji they attach to. Used
- * to keep a tile from being handed a whole sentence of emoji.
+ * Counts the emoji in a string, treating ZWJ sequences, skin-tone modifiers and
+ * variation selectors as part of the emoji they attach to - so "👨‍👩‍👧" is one
+ * emoji, not three.
  */
 export function countEmojiUnits(icon: string): number {
-  const codePoints = Array.from(icon);
   let units = 0;
   let joinPending = false;
 
-  for (const point of codePoints) {
+  for (const point of Array.from(icon)) {
     const code = point.codePointAt(0) ?? 0;
     const isZeroWidthJoiner = code === 0x200d;
-    const isVariationSelector = code === 0xfe0f || code === 0xfe0e;
-    const isSkinTone = code >= 0x1f3fb && code <= 0x1f3ff;
-    const isKeycap = code === 0x20e3;
+    const isModifier =
+      code === 0xfe0f || code === 0xfe0e || code === 0x20e3 || (code >= 0x1f3fb && code <= 0x1f3ff);
 
     if (isZeroWidthJoiner) {
       joinPending = true;
       continue;
     }
-    if (isVariationSelector || isSkinTone || isKeycap) {
-      continue;
-    }
+    if (isModifier) continue;
     if (joinPending) {
       joinPending = false;
       continue;
@@ -128,9 +103,9 @@ export function countEmojiUnits(icon: string): number {
 }
 
 /**
- * True when a string looks like emoji artwork rather than text. We reject ASCII
- * letters and digits outright - a tile showing the word "cat" is useless to a
- * child who cannot read yet.
+ * True when a string is exactly one emoji. ASCII letters and digits are
+ * rejected outright: a tile reading "cat" is useless to a child who cannot
+ * read yet, and the PRD pins icons to a single emoji for layout stability.
  */
 export function isEmojiIcon(icon: unknown): icon is string {
   if (typeof icon !== 'string') return false;
@@ -138,108 +113,230 @@ export function isEmojiIcon(icon: unknown): icon is string {
   if (trimmed.length === 0) return false;
   if (ASCII_TEXT.test(trimmed)) return false;
   if (CONTROL_CHAR.test(trimmed)) return false;
+  if (countEmojiUnits(trimmed) !== MAX_ICON_UNITS) return false;
 
-  const units = countEmojiUnits(trimmed);
-  if (units < 1 || units > MAX_ICON_UNITS) return false;
-
-  // Every code point has to sit above the Latin/punctuation range, which is
+  // Every code point sits above the Latin and punctuation ranges, which is
   // where emoji, dingbats and pictographs live.
   return Array.from(trimmed).every((point) => (point.codePointAt(0) ?? 0) >= 0x2000);
 }
 
-/** Normalises one `{ label, icon }` pair, or returns null if it is unusable. */
-export function parseItem(raw: unknown): PuzzleItem | null {
-  if (!isRecord(raw)) return null;
+/* ----------------------------------------------------------- field schemas */
 
-  const label = cleanText(raw.label);
-  if (label.length === 0 || label.length > MAX_LABEL_LENGTH) return null;
-  if (!HAS_LETTER.test(label)) return null;
-
-  const icon = typeof raw.icon === 'string' ? raw.icon.trim() : '';
-  if (!isEmojiIcon(icon)) return null;
-
-  return { label, icon };
+/** A tidied string of a bounded length. Whitespace is normalised first. */
+function text(min: number, max: number, what: string) {
+  return z
+    .string()
+    .transform(cleanText)
+    .refine((value) => value.length >= min && value.length <= max, {
+      message: `${what} must be ${min}-${max} characters once tidied`,
+    });
 }
 
-/** Case- and punctuation-insensitive key used to spot duplicate answers. */
-export function labelKey(label: string): string {
-  return label.trim().toLowerCase().normalize('NFKD').replace(NON_ALPHANUMERIC, '');
-}
+const iconSchema = z
+  .string()
+  .transform((value) => value.trim())
+  .refine(isEmojiIcon, { message: 'icon must be exactly one emoji' });
 
-function parseItemList(raw: unknown, limit: number): PuzzleItem[] {
-  if (!Array.isArray(raw)) return [];
-  const out: PuzzleItem[] = [];
-  for (const entry of raw) {
-    if (out.length >= limit) break;
-    const item = parseItem(entry);
-    if (item) out.push(item);
+const labelSchema = text(1, MAX_LABEL_LENGTH, 'label').refine((value) => HAS_LETTER.test(value), {
+  message: 'label must contain a letter',
+});
+
+const promptSchema = text(MIN_PROMPT_LENGTH, MAX_PROMPT_LENGTH, 'voice_prompt');
+const storyPromptSchema = text(MIN_PROMPT_LENGTH, MAX_STORY_PROMPT_LENGTH, 'voice_prompt');
+
+/** One emoji and the word it stands for: the app's entire art direction. */
+export const NodeItemSchema = z.object({
+  label: labelSchema,
+  icon: iconSchema,
+});
+
+/**
+ * The right answer. `success_voice` is the line spoken when the child gets it -
+ * the moment the app gets to explain *why* coal makes a train move.
+ */
+export const AnswerSchema = NodeItemSchema.extend({
+  success_voice: text(MIN_PROMPT_LENGTH, MAX_SUCCESS_VOICE_LENGTH, 'success_voice').optional(),
+});
+
+/** Exactly two wrong tiles. Not "at most two" - exactly, so layout is fixed. */
+const distractorsSchema = z.array(NodeItemSchema).length(REQUIRED_DISTRACTORS);
+
+/**
+ * The comprehension check at the end of a fable. The PRD's own example offers a
+ * single distractor here (bend vs. break), so this one place takes one or two.
+ */
+const comprehensionDistractorsSchema = z.array(NodeItemSchema).min(1).max(REQUIRED_DISTRACTORS);
+
+/* ------------------------------------------------------------ node schemas */
+
+const answerableFields = {
+  voice_prompt: promptSchema,
+  correct_answer: AnswerSchema,
+  distractors: distractorsSchema,
+};
+
+/** "Which of these is a dump truck?" - general knowledge and observation. */
+export const IdentifyObjectNodeSchema = z.object({
+  type: z.literal('identify_object'),
+  ...answerableFields,
+});
+
+/** A repeating pattern, with the tiles that might continue it. */
+export const SequenceLogicNodeSchema = z.object({
+  type: z.literal('sequence_logic'),
+  sequence: z.array(NodeItemSchema).min(MIN_SEQUENCE_LENGTH).max(MAX_SEQUENCE_LENGTH),
+  ...answerableFields,
+});
+
+/** How a machine works: feed the steam engine, and hear why coal moves it. */
+export const MachineLabNodeSchema = z.object({
+  type: z.literal('machine_lab'),
+  // Cosmetic metadata for the grown-ups panel. Deliberately forgiving: a
+  // missing or empty concept is not a reason to throw a good node away.
+  concept: z
+    .unknown()
+    .transform((value) => {
+      const cleaned = cleanText(value).slice(0, MAX_CONCEPT_LENGTH);
+      return cleaned.length > 0 ? cleaned : undefined;
+    })
+    .optional(),
+  target: NodeItemSchema,
+  ...answerableFields,
+});
+
+/** A fable, told in one page: tap to act it out, then answer for the moral. */
+export const StoryPageNodeSchema = z.object({
+  type: z.literal('story_page'),
+  story_title: text(1, MAX_TITLE_LENGTH, 'story_title'),
+  voice_prompt: storyPromptSchema,
+  interaction_target: NodeItemSchema.extend({
+    action: z.literal('tap').default('tap'),
+  }),
+  comprehension_question: z.object({
+    voice_prompt: promptSchema,
+    correct_answer: AnswerSchema,
+    distractors: comprehensionDistractorsSchema,
+  }),
+});
+
+/** A feelings scenario: someone is sad, and kindness is one of the tiles. */
+export const SocialEqNodeSchema = z.object({
+  type: z.literal('social_eq'),
+  scenario_icon: iconSchema,
+  ...answerableFields,
+});
+
+const NodeUnionSchema = z.discriminatedUnion('type', [
+  IdentifyObjectNodeSchema,
+  SequenceLogicNodeSchema,
+  MachineLabNodeSchema,
+  StoryPageNodeSchema,
+  SocialEqNodeSchema,
+]);
+
+/**
+ * A node is only playable if its wrong tiles are genuinely wrong. Two tiles
+ * sharing a word or an emoji means two right answers, which is worse than a
+ * missing node.
+ */
+export const NodeSchema = NodeUnionSchema.superRefine((node, ctx) => {
+  const question = node.type === 'story_page' ? node.comprehension_question : node;
+  const answer = question.correct_answer;
+
+  const labels = new Set<string>([labelKey(answer.label)]);
+  const icons = new Set<string>([answer.icon]);
+
+  for (const distractor of question.distractors) {
+    const key = labelKey(distractor.label);
+    if (key.length === 0 || labels.has(key)) {
+      ctx.addIssue({ code: 'custom', message: `"${distractor.label}" repeats the answer` });
+      return;
+    }
+    if (icons.has(distractor.icon)) {
+      ctx.addIssue({ code: 'custom', message: `"${distractor.icon}" repeats the answer's emoji` });
+      return;
+    }
+    labels.add(key);
+    icons.add(distractor.icon);
   }
-  return out;
+});
+
+export const TrajectorySchema = z.object({
+  trajectory_name: text(1, MAX_TITLE_LENGTH, 'trajectory_name'),
+  nodes: z.array(NodeSchema).min(1),
+});
+
+/* -------------------------------------------------------------------- types */
+
+export type NodeItem = z.infer<typeof NodeItemSchema>;
+export type Answer = z.infer<typeof AnswerSchema>;
+export type IdentifyObjectNode = z.infer<typeof IdentifyObjectNodeSchema>;
+export type SequenceLogicNode = z.infer<typeof SequenceLogicNodeSchema>;
+export type MachineLabNode = z.infer<typeof MachineLabNodeSchema>;
+export type StoryPageNode = z.infer<typeof StoryPageNodeSchema>;
+export type SocialEqNode = z.infer<typeof SocialEqNodeSchema>;
+export type TrajectoryNode = z.infer<typeof NodeSchema>;
+export type NodeType = TrajectoryNode['type'];
+export type Trajectory = z.infer<typeof TrajectorySchema>;
+
+export const NODE_TYPES: readonly NodeType[] = [
+  'identify_object',
+  'sequence_logic',
+  'machine_lab',
+  'story_page',
+  'social_eq',
+];
+
+export type TrajectoryParseSuccess = {
+  ok: true;
+  trajectory: Trajectory;
+  /** How many nodes were thrown away for failing validation. */
+  dropped: number;
+  warnings: string[];
+};
+
+export type TrajectoryParseFailure = {
+  ok: false;
+  reason: string;
+};
+
+export type TrajectoryParseResult = TrajectoryParseSuccess | TrajectoryParseFailure;
+
+/* ----------------------------------------------------------------- parsing */
+
+function issueSummary(error: z.ZodError): string {
+  const first = error.issues[0];
+  if (!first) return 'failed validation';
+  const path = first.path.join('.');
+  return path ? `${path}: ${first.message}` : first.message;
+}
+
+/** Validates one node. Returns null rather than throwing. */
+export function parseNode(raw: unknown): TrajectoryNode | null {
+  return NodeSchema.safeParse(raw).data ?? null;
+}
+
+/** The question a node asks - for a fable, that is its comprehension check. */
+export function nodeQuestion(node: TrajectoryNode): {
+  voice_prompt: string;
+  correct_answer: Answer;
+  distractors: NodeItem[];
+} {
+  return node.type === 'story_page' ? node.comprehension_question : node;
+}
+
+/** Every tile a node puts on screen, answer first. */
+export function nodeOptions(node: TrajectoryNode): NodeItem[] {
+  const question = nodeQuestion(node);
+  return [question.correct_answer, ...question.distractors];
 }
 
 /**
- * Validates a single puzzle. Returns null (rather than throwing) for anything
- * that would confuse or stall a child: missing prompts, text icons, an answer
- * that also appears among the distractors, and so on.
+ * Validates a whole map, node by node, so one bad node costs one node rather
+ * than the whole day. Succeeds while at least one node survives; the caller
+ * decides how to top the map back up to `NODES_PER_MAP`.
  */
-export function parsePuzzle(raw: unknown): Puzzle | null {
-  if (!isRecord(raw)) return null;
-
-  const type = raw.type;
-  if (typeof type !== 'string') return null;
-  if (!PUZZLE_TYPES.includes(type as PuzzleType)) return null;
-
-  const voicePrompt = cleanText(raw.voice_prompt);
-  if (voicePrompt.length < MIN_PROMPT_LENGTH || voicePrompt.length > MAX_PROMPT_LENGTH) {
-    return null;
-  }
-
-  const correct = parseItem(raw.correct_answer);
-  if (!correct) return null;
-
-  // Distractors must be genuinely different from the answer and from each
-  // other - by word and by emoji - or the puzzle has more than one right tile.
-  const seenLabels = new Set<string>([labelKey(correct.label)]);
-  const seenIcons = new Set<string>([correct.icon]);
-  const distractors: PuzzleItem[] = [];
-
-  for (const candidate of parseItemList(raw.distractors, MAX_DISTRACTORS * 3)) {
-    if (distractors.length >= MAX_DISTRACTORS) break;
-    const key = labelKey(candidate.label);
-    if (key.length === 0 || seenLabels.has(key) || seenIcons.has(candidate.icon)) continue;
-    seenLabels.add(key);
-    seenIcons.add(candidate.icon);
-    distractors.push(candidate);
-  }
-
-  if (distractors.length === 0) return null;
-
-  if (type === 'identify_object') {
-    return {
-      type: 'identify_object',
-      voice_prompt: voicePrompt,
-      correct_answer: correct,
-      distractors,
-    };
-  }
-
-  const sequence = parseItemList(raw.sequence, MAX_SEQUENCE_LENGTH);
-  if (sequence.length < MIN_SEQUENCE_LENGTH) return null;
-
-  return {
-    type: 'sequence_logic',
-    voice_prompt: voicePrompt,
-    sequence,
-    correct_answer: correct,
-    distractors,
-  };
-}
-
-/**
- * Validates a whole payload. Succeeds as long as at least one puzzle survives;
- * the caller decides how to top the session back up to `PUZZLES_PER_SESSION`.
- */
-export function parsePack(raw: unknown): PackParseResult {
+export function parseTrajectory(raw: unknown): TrajectoryParseResult {
   if (typeof raw === 'string') {
     let decoded: unknown;
     try {
@@ -247,48 +344,50 @@ export function parsePack(raw: unknown): PackParseResult {
     } catch {
       return { ok: false, reason: 'payload was not valid JSON' };
     }
-    return parsePack(decoded);
+    return parseTrajectory(decoded);
   }
 
-  if (!isRecord(raw)) {
-    return { ok: false, reason: 'payload was not a JSON object' };
-  }
-  if (!Array.isArray(raw.puzzles)) {
-    return { ok: false, reason: 'payload had no "puzzles" array' };
+  const shell = z
+    .object({ trajectory_name: z.unknown().optional(), nodes: z.array(z.unknown()) })
+    .safeParse(raw);
+
+  if (!shell.success) {
+    return {
+      ok: false,
+      reason:
+        raw === null || typeof raw !== 'object'
+          ? 'payload was not a JSON object'
+          : 'payload had no "nodes" array',
+    };
   }
 
   const warnings: string[] = [];
-  const puzzles: Puzzle[] = [];
+  const nodes: TrajectoryNode[] = [];
   let dropped = 0;
 
-  raw.puzzles.forEach((entry, index) => {
-    const puzzle = parsePuzzle(entry);
-    if (puzzle) {
-      puzzles.push(puzzle);
+  shell.data.nodes.forEach((entry, index) => {
+    const result = NodeSchema.safeParse(entry);
+    if (result.success) {
+      nodes.push(result.data);
     } else {
       dropped += 1;
-      warnings.push(`puzzle ${index} was dropped as malformed`);
+      warnings.push(`node ${index} dropped - ${issueSummary(result.error)}`);
     }
   });
 
-  if (puzzles.length === 0) {
-    return { ok: false, reason: 'no puzzle in the payload was usable' };
+  if (nodes.length === 0) {
+    return { ok: false, reason: 'no node in the payload was usable' };
   }
 
-  const cleanedTheme = cleanText(raw.theme).slice(0, MAX_THEME_LENGTH);
-  if (cleanedTheme.length === 0) {
-    warnings.push('payload had no theme; used the default');
+  const name = text(1, MAX_TITLE_LENGTH, 'trajectory_name').safeParse(shell.data.trajectory_name);
+  if (!name.success) {
+    warnings.push('payload had no usable trajectory name; used the default');
   }
 
   return {
     ok: true,
-    pack: { theme: cleanedTheme || DEFAULT_THEME, puzzles },
+    trajectory: { trajectory_name: name.data ?? DEFAULT_TRAJECTORY_NAME, nodes },
     dropped,
     warnings,
   };
-}
-
-/** Every item a puzzle puts on screen, answer first. Handy for tests and TTS. */
-export function puzzleOptions(puzzle: Puzzle): PuzzleItem[] {
-  return [puzzle.correct_answer, ...puzzle.distractors];
 }

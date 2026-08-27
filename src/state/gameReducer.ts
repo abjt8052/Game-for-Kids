@@ -1,101 +1,124 @@
-import type { Puzzle, PuzzleItem } from '../content/schema.ts';
-import type { PlaySession, SessionSource } from '../content/contentEngine.ts';
+import {
+  nodeQuestion,
+  type NodeItem,
+  type TrajectoryNode,
+} from '../content/schema.ts';
+import type { DailyMap, MapSource } from '../content/contentEngine.ts';
 import { createRng, hashString, shuffle } from '../utils/random.ts';
 
 /**
- * All of the session's arithmetic - scoring, progress, which tiles are spent -
- * lives in this reducer. It is a pure function with no React and no React
- * Native in sight, so the rules can be tested exhaustively.
+ * All of a session's arithmetic - scoring, progress through the map, which
+ * tiles are spent, and when a fable turns into its question - lives in this
+ * reducer. It is a pure function with no React and no React Native in sight, so
+ * every rule can be tested exhaustively.
  */
 
 export type OptionTile = {
   /** Stable identity for React keys and for "this tile was already wrong". */
   key: string;
-  item: PuzzleItem;
+  item: NodeItem;
   isCorrect: boolean;
 };
 
-export type PuzzleView = {
-  puzzle: Puzzle;
+export type NodeView = {
+  node: TrajectoryNode;
   options: OptionTile[];
 };
 
 export type GameStatus =
   /** Waiting on the content engine. */
   | 'loading'
-  /** A puzzle is on screen and the child can tap. */
+  /** A node is on screen and the child can tap. */
   | 'asking'
   /** The right tile was tapped; confetti is playing. */
   | 'celebrating'
-  /** All five puzzles are done. */
+  /** Every node in the map is done. */
   | 'finished';
+
+/**
+ * A fable is read first and answered second. Every other node type is a
+ * question from the moment it appears.
+ */
+export type NodePhase = 'story' | 'question';
 
 export type GameState = {
   status: GameStatus;
-  theme: string;
-  source: SessionSource;
+  trajectoryName: string;
+  source: MapSource;
   notes: string[];
-  views: PuzzleView[];
+  views: NodeView[];
   index: number;
-  /** Puzzles answered correctly. */
+  phase: NodePhase;
+  /** Nodes answered correctly. */
   solved: number;
-  /** Puzzles solved without a single wrong tap. */
+  /** Nodes solved without a single wrong tap. */
   perfect: number;
-  /** Wrong taps on the puzzle currently on screen. */
-  missesThisPuzzle: number;
+  /** Wrong taps on the node currently on screen. */
+  missesThisNode: number;
   totalMisses: number;
-  /** Keys of tiles already tapped and found wrong on this puzzle. */
+  /** Keys of tiles already tapped and found wrong on this node. */
   wrongKeys: string[];
-  /** What just happened, so the UI knows which feedback to fire. Cleared on advance. */
+  /** What just happened, so the UI knows which feedback to fire. */
   lastResult: 'correct' | 'wrong' | null;
-  /** Bumped on every answer so effects re-run even for a repeated result. */
+  /** The explanation to speak on success, when the node carries one. */
+  successVoice: string | null;
+  /** Bumped on every action so effects re-run even for a repeated result. */
   eventId: number;
 };
 
 export type GameAction =
   | { type: 'session_loading' }
-  | { type: 'session_ready'; session: PlaySession; seed: number }
+  | { type: 'session_ready'; map: DailyMap; seed: number }
+  | { type: 'interact' }
   | { type: 'answer'; key: string }
   | { type: 'advance' }
   | { type: 'restart' };
 
 export const initialGameState: GameState = {
   status: 'loading',
-  theme: '',
+  trajectoryName: '',
   source: 'offline',
   notes: [],
   views: [],
   index: 0,
+  phase: 'question',
   solved: 0,
   perfect: 0,
-  missesThisPuzzle: 0,
+  missesThisNode: 0,
   totalMisses: 0,
   wrongKeys: [],
   lastResult: null,
+  successVoice: null,
   eventId: 0,
 };
 
+/** A fable opens on its story page; everything else opens on its question. */
+export function phaseFor(node: TrajectoryNode | undefined): NodePhase {
+  return node?.type === 'story_page' ? 'story' : 'question';
+}
+
 /**
- * Lays out one puzzle's answer tiles. The order is seeded rather than random so
+ * Lays out one node's answer tiles. The order is seeded rather than random so
  * that a re-render never moves a tile out from under a small finger.
  */
-export function buildPuzzleView(puzzle: Puzzle, seed: number): PuzzleView {
+export function buildNodeView(node: TrajectoryNode, seed: number): NodeView {
+  const question = nodeQuestion(node);
   const tiles: OptionTile[] = [
-    { key: 'answer', item: puzzle.correct_answer, isCorrect: true },
-    ...puzzle.distractors.map((item, i) => ({
+    { key: 'answer', item: question.correct_answer, isCorrect: true },
+    ...question.distractors.map((item, i) => ({
       key: `distractor-${i}`,
       item,
       isCorrect: false,
     })),
   ];
-  return { puzzle, options: shuffle(tiles, createRng(seed)) };
+  return { node, options: shuffle(tiles, createRng(seed)) };
 }
 
-export function buildPuzzleViews(session: PlaySession, seed: number): PuzzleView[] {
-  return session.puzzles.map((puzzle, i) =>
-    // Deriving each puzzle's seed from the session seed *and* its content keeps
-    // tile order stable per puzzle while still varying between sessions.
-    buildPuzzleView(puzzle, hashString(`${seed}:${i}:${puzzle.correct_answer.label}`)),
+export function buildNodeViews(map: DailyMap, seed: number): NodeView[] {
+  return map.trajectory.nodes.map((node, i) =>
+    // Deriving each node's seed from the session seed *and* its content keeps
+    // tile order stable per node while still varying between sessions.
+    buildNodeView(node, hashString(`${seed}:${i}:${nodeQuestion(node).correct_answer.label}`)),
   );
 }
 
@@ -105,25 +128,32 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...initialGameState, status: 'loading', eventId: state.eventId + 1 };
 
     case 'session_ready': {
-      const views = buildPuzzleViews(action.session, action.seed);
+      const views = buildNodeViews(action.map, action.seed);
       if (views.length === 0) {
-        // Should be impossible - the content engine always returns puzzles -
-        // but a child must never be dropped into an empty screen.
+        // Should be impossible - the content engine always returns nodes - but
+        // a child must never be dropped into an empty screen.
         return { ...initialGameState, status: 'loading', eventId: state.eventId + 1 };
       }
       return {
         ...initialGameState,
         status: 'asking',
-        theme: action.session.theme,
-        source: action.session.source,
-        notes: action.session.notes,
+        trajectoryName: action.map.trajectory.trajectory_name,
+        source: action.map.source,
+        notes: action.map.notes,
         views,
+        phase: phaseFor(views[0]?.node),
         eventId: state.eventId + 1,
       };
     }
 
+    case 'interact': {
+      // The one tap a fable asks for: bend the bamboo, drop the pebble.
+      if (state.status !== 'asking' || state.phase !== 'story') return state;
+      return { ...state, phase: 'question', eventId: state.eventId + 1 };
+    }
+
     case 'answer': {
-      if (state.status !== 'asking') return state;
+      if (state.status !== 'asking' || state.phase !== 'question') return state;
 
       const view = state.views[state.index];
       if (!view) return state;
@@ -137,15 +167,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ...state,
           status: 'celebrating',
           solved: state.solved + 1,
-          perfect: state.missesThisPuzzle === 0 ? state.perfect + 1 : state.perfect,
+          perfect: state.missesThisNode === 0 ? state.perfect + 1 : state.perfect,
           lastResult: 'correct',
+          successVoice: nodeQuestion(view.node).correct_answer.success_voice ?? null,
           eventId: state.eventId + 1,
         };
       }
 
       return {
         ...state,
-        missesThisPuzzle: state.missesThisPuzzle + 1,
+        missesThisNode: state.missesThisNode + 1,
         totalMisses: state.totalMisses + 1,
         wrongKeys: [...state.wrongKeys, option.key],
         lastResult: 'wrong',
@@ -158,14 +189,17 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
       const nextIndex = state.index + 1;
       const finished = nextIndex >= state.views.length;
+      const index = finished ? state.index : nextIndex;
 
       return {
         ...state,
         status: finished ? 'finished' : 'asking',
-        index: finished ? state.index : nextIndex,
-        missesThisPuzzle: 0,
+        index,
+        phase: finished ? state.phase : phaseFor(state.views[index]?.node),
+        missesThisNode: 0,
         wrongKeys: [],
         lastResult: null,
+        successVoice: null,
         eventId: state.eventId + 1,
       };
     }
@@ -178,12 +212,22 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
   }
 }
 
-export function currentView(state: GameState): PuzzleView | undefined {
+export function currentView(state: GameState): NodeView | undefined {
   return state.views[state.index];
 }
 
-/** 1-based position for the progress dots, clamped for safety. */
-export function puzzleNumber(state: GameState): number {
+/** The line to read aloud right now: the fable, or the question. */
+export function activePrompt(state: GameState): string {
+  const view = currentView(state);
+  if (!view) return '';
+  if (view.node.type === 'story_page' && state.phase === 'story') {
+    return view.node.voice_prompt;
+  }
+  return nodeQuestion(view.node).voice_prompt;
+}
+
+/** 1-based position along the map, clamped for safety. */
+export function nodeNumber(state: GameState): number {
   if (state.views.length === 0) return 0;
   return Math.min(state.index + 1, state.views.length);
 }

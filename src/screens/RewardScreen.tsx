@@ -28,7 +28,7 @@ type RewardScreenProps = {
   stars: 1 | 2 | 3;
   progress: Progress;
   childName: string;
-  onPlayAgain: () => void;
+  onSurprise: () => void;
   onHome: () => void;
 };
 
@@ -41,7 +41,7 @@ export function RewardScreen({
   stars,
   progress,
   childName,
-  onPlayAgain,
+  onSurprise,
   onHome,
 }: RewardScreenProps) {
   return (
@@ -58,9 +58,9 @@ export function RewardScreen({
 
       <View style={styles.scoreCard}>
         <Text style={styles.scoreLine}>
-          {game.solved} of {game.views.length} puzzles solved
+          {game.solved} of {game.views.length} stops finished
         </Text>
-        <Text style={styles.scoreTheme}>Today&apos;s theme: {game.theme}</Text>
+        <Text style={styles.scoreTheme}>{game.trajectoryName}</Text>
         <Text style={styles.scoreFootnote}>
           ⭐ {countOf(progress.totalStars, 'star')} all together
         </Text>
@@ -68,14 +68,14 @@ export function RewardScreen({
 
       <View style={styles.actions}>
         <BouncyPressable
-          onPress={onPlayAgain}
-          accessibilityLabel="Play again"
+          onPress={onSurprise}
+          accessibilityLabel="Surprise me"
           style={[styles.button, styles.primaryButton]}
         >
           <Text style={styles.buttonIcon} allowFontScaling={false}>
-            🔁
+            🎁
           </Text>
-          <Text style={styles.primaryLabel}>Play again</Text>
+          <Text style={styles.primaryLabel}>Surprise me!</Text>
         </BouncyPressable>
 
         <BouncyPressable

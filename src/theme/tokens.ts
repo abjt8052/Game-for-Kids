@@ -80,9 +80,9 @@ export const radius = {
   pill: 999,
 } as const;
 
-/** Minimum touch target. The PRD floor is 80x80; tiles are far larger. */
+/** Minimum touch target. The PRD floor is 96x96; answer tiles are far larger. */
 export const touchTarget = {
-  min: 80,
+  min: 96,
   tile: 148,
 } as const;
 
@@ -105,7 +105,16 @@ export const springs = {
 export const durations = {
   shake: 70,
   celebrate: 2200,
+  /** Shortest pause on a correct answer, so the confetti is seen. */
   advanceDelay: 1400,
+  /**
+   * Longest pause. A `success_voice` explanation gets to finish before the next
+   * node arrives, but a stuck or silent speech engine can never strand a child
+   * on a celebration screen.
+   */
+  celebrateMax: 9000,
+  /** How long a fable stays on screen before its question, if untapped. */
+  storyHint: 6000,
 } as const;
 
 export const shadow = {

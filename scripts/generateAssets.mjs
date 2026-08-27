@@ -225,6 +225,91 @@ function buildConfetti() {
   };
 }
 
+const LOADING_FRAMES = 60;
+const LOADING_SIZE = 240;
+const DOT_COLORS = [
+  [0.231, 0.51, 0.965],
+  [0.133, 0.773, 0.369],
+  [0.976, 0.451, 0.086],
+];
+
+/** One bouncing dot in the loading animation. */
+function loadingDot(index) {
+  const color = DOT_COLORS[index % DOT_COLORS.length];
+  const x = LOADING_SIZE / 2 + (index - 1) * 56;
+  const restY = LOADING_SIZE / 2 + 20;
+  const topY = restY - 46;
+  // Keyframes must run forwards, so each dot's hop is written at its own place
+  // in the cycle rather than shifted after the fact.
+  const keys = [
+    { t: 0, s: [x, index === 0 ? topY : restY] },
+    { t: 20, s: [x, index === 1 ? topY : restY] },
+    { t: 40, s: [x, index === 2 ? topY : restY] },
+    { t: LOADING_FRAMES, s: [x, index === 0 ? topY : restY] },
+  ];
+
+  return {
+    ddd: 0,
+    ind: index + 1,
+    ty: 4,
+    nm: `dot-${index + 1}`,
+    sr: 1,
+    ks: {
+      o: { a: 0, k: 100 },
+      r: { a: 0, k: 0 },
+      p: {
+        a: 1,
+        k: keys.map((key, i) =>
+          i === keys.length - 1 ? key : { ...key, ...EASE_OUT_2D },
+        ),
+      },
+      a: { a: 0, k: [0, 0] },
+      s: { a: 0, k: [100, 100] },
+    },
+    ao: 0,
+    shapes: [
+      {
+        ty: 'gr',
+        nm: 'dot',
+        it: [
+          { ty: 'el', d: 1, nm: 'ellipse', s: { a: 0, k: [30, 30] }, p: { a: 0, k: [0, 0] } },
+          { ty: 'fl', nm: 'fill', c: { a: 0, k: [...color, 1] }, o: { a: 0, k: 100 }, r: 1 },
+          {
+            ty: 'tr',
+            nm: 'transform',
+            p: { a: 0, k: [0, 0] },
+            a: { a: 0, k: [0, 0] },
+            s: { a: 0, k: [100, 100] },
+            r: { a: 0, k: 0 },
+            o: { a: 0, k: 100 },
+          },
+        ],
+      },
+    ],
+    ip: 0,
+    op: LOADING_FRAMES,
+    st: 0,
+    bm: 0,
+  };
+}
+
+/** Three dots taking turns to hop: the "finding a surprise" animation. */
+function buildLoading() {
+  return {
+    v: '5.7.4',
+    fr: 30,
+    ip: 0,
+    op: LOADING_FRAMES,
+    w: LOADING_SIZE,
+    h: LOADING_SIZE,
+    nm: 'daily-discovery-loading',
+    ddd: 0,
+    assets: [],
+    layers: [0, 1, 2].map((index) => loadingDot(index)),
+    markers: [],
+  };
+}
+
 mkdirSync(join(assets, 'audio'), { recursive: true });
 mkdirSync(join(assets, 'lottie'), { recursive: true });
 
@@ -232,6 +317,7 @@ const written = [
   ['audio/chime.wav', encodeWav(buildChime())],
   ['audio/boop.wav', encodeWav(buildBoop())],
   ['lottie/confetti.json', Buffer.from(`${JSON.stringify(buildConfetti(), null, 0)}\n`)],
+  ['lottie/loading.json', Buffer.from(`${JSON.stringify(buildLoading(), null, 0)}\n`)],
 ];
 
 for (const [name, contents] of written) {

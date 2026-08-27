@@ -1,4 +1,4 @@
-import { Component, useEffect, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
@@ -12,6 +12,7 @@ import { colors, radius } from '../theme/tokens.ts';
 // Deliberately extensionless: Metro picks `lottieView.web.ts` on web and
 // `lottieView.ts` everywhere else.
 import { LottieView } from './lottieView';
+import { RenderBoundary } from './RenderBoundary.tsx';
 
 /**
  * Screen-wide confetti for a correct answer.
@@ -22,20 +23,6 @@ import { LottieView } from './lottieView';
  * pure Reanimated burst - if Lottie is missing or the animation fails to parse,
  * the child still gets a party rather than a blank screen.
  */
-
-type BoundaryProps = { fallback: ReactNode; children: ReactNode };
-
-class RenderBoundary extends Component<BoundaryProps, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  override render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
 
 type ConfettiProps = {
   /** Whether the celebration is on screen. */
